@@ -213,6 +213,13 @@ export function LoginPage() {
               </Button>
 
               {errorMsg && <p className="text-sm text-red-600">{errorMsg}</p>}
+
+              <p className="text-center text-sm text-muted-foreground">
+                Just looking?{' '}
+                <a href="/demo" className="font-medium text-accent underline-offset-4 hover:underline">
+                  Try the demo
+                </a>
+              </p>
             </form>
           )}
         </CardContent>

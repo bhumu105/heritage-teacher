@@ -17,6 +17,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Navigate to="/library" replace />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/demo" element={<Navigate to="/library" replace />} />
           <Route path="/join/:code" element={<JoinPage />} />
           <Route
             path="/onboarding"

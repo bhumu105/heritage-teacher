@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
 import { BookOpen, Mic, Settings } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
+import { exitDemo, IS_DEMO } from '@/lib/demo'
 import { fetchFamily } from '@/lib/settings'
 import { cn } from '@/lib/utils'
 
@@ -35,6 +36,16 @@ export function AppShell() {
 
   return (
     <div className="min-h-svh pb-24 sm:pb-0">
+      {IS_DEMO && (
+        <div className="flex items-center justify-center gap-3 bg-primary px-4 py-2 text-center text-xs text-primary-foreground sm:text-sm">
+          <span>
+            <strong>Demo</strong> · sample family, nothing is saved. New recordings get a sample transcript.
+          </span>
+          <button type="button" onClick={exitDemo} className="shrink-0 underline underline-offset-2">
+            Exit
+          </button>
+        </div>
+      )}
       <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-3 px-4">
           <Link to="/library" className="flex min-w-0 items-center gap-2.5">
