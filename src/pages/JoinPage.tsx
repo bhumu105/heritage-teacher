@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import {
@@ -19,6 +19,8 @@ export function JoinPage() {
   const navigate = useNavigate()
   const [status, setStatus] = useState<Status>('idle')
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  // Guards against redeeming twice (effects re-run; StrictMode double-invokes).
+  const startedRef = useRef(false)
 
   // If signed out, stash the code and bounce to /login. LoginPage's post-auth
   // redirect picks the code back up and returns the user here.
@@ -29,8 +31,8 @@ export function JoinPage() {
       navigate('/login', { replace: true })
       return
     }
-    if (status !== 'idle') return
-    setStatus('joining')
+    if (startedRef.current) return
+    startedRef.current = true
     consumeInvite(code).then(async (result) => {
       if ('error' in result) {
         // "Already consumed" is only a hard failure if the user has nowhere
@@ -50,7 +52,7 @@ export function JoinPage() {
       setStatus('joined')
       navigate('/library', { replace: true })
     })
-  }, [code, loading, user, familyId, status, navigate, refreshFamily])
+  }, [code, loading, user, familyId, navigate, refreshFamily])
 
   if (!code) return <Navigate to="/library" replace />
 

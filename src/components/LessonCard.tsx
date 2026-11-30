@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom'
 import { formatDistanceToNow } from 'date-fns'
-import { ChevronRight, Sparkles } from 'lucide-react'
+import { ChevronRight, GraduationCap, Sparkles } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { lessonTitle, truncate } from '@/lib/format'
 import { languageLabel } from '@/lib/languages'
+import { lessonStudy } from '@/lib/study'
 import type { Lesson } from '@/lib/types'
 
 interface Props {
@@ -41,10 +42,15 @@ export function LessonCard({ lesson }: Props) {
           <p className="flex-1 text-sm text-muted-foreground">Transcription still in progress.</p>
         )}
 
-        <div className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span className="rounded-full bg-muted px-2.5 py-1 font-medium">
             {languageLabel(lesson.language_code)}
           </span>
+          {lessonStudy(lesson) && (
+            <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 font-medium text-foreground">
+              <GraduationCap className="h-3 w-3" /> Practice
+            </span>
+          )}
           {lesson.cultural_note && (
             <span className="flex items-center gap-1 rounded-full bg-accent/10 px-2.5 py-1 font-medium text-accent">
               <Sparkles className="h-3 w-3" /> Story note

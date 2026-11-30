@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
-import { BookOpen, Mic, Settings } from 'lucide-react'
+import { BookOpen, GraduationCap, Mic, Settings } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { exitDemo, IS_DEMO } from '@/lib/demo'
 import { fetchFamily } from '@/lib/settings'
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 const NAV = [
   { to: '/library', label: 'Lessons', icon: BookOpen, match: ['/library', '/lessons'] },
   { to: '/record', label: 'Record', icon: Mic, match: ['/record'] },
+  { to: '/practice', label: 'Practice', icon: GraduationCap, match: ['/practice', '/lessons/*/practice'] },
   { to: '/settings', label: 'Family', icon: Settings, match: ['/settings'] },
 ]
 
@@ -32,7 +33,14 @@ export function AppShell() {
     }
   }, [familyId])
 
-  const isActive = (match: string[]) => match.some((m) => pathname.startsWith(m))
+  // Lesson practice (/lessons/:id/practice) belongs to the Practice tab, not Lessons.
+  const inLessonPractice = /^\/lessons\/[^/]+\/practice/.test(pathname)
+  const isActive = (match: string[]) =>
+    match.some((m) =>
+      m === '/lessons/*/practice'
+        ? inLessonPractice
+        : pathname.startsWith(m) && !(m === '/lessons' && inLessonPractice)
+    )
 
   return (
     <div className="min-h-svh pb-24 sm:pb-0">
@@ -93,7 +101,7 @@ export function AppShell() {
         className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
         aria-label="Main"
       >
-        <div className="mx-auto grid max-w-md grid-cols-3">
+        <div className="mx-auto grid max-w-md grid-cols-4">
           {NAV.map(({ to, label, icon: Icon, match }) => {
             const active = isActive(match)
             if (to === '/record') {

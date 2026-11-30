@@ -2,18 +2,23 @@ import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import type { Lesson } from '@/lib/types'
 
+interface Snapshot {
+  familyId: string
+  lessons: Lesson[]
+  error: string | null
+}
+
+const NO_LESSONS: Lesson[] = []
+
+/**
+ * The family's lessons, newest first, kept live via a realtime subscription.
+ */
 export function useLessons(familyId: string | null) {
-  const [lessons, setLessons] = useState<Lesson[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
 
   useEffect(() => {
-    if (!familyId) {
-      setLessons([])
-      return
-    }
-    setLoading(true)
-    setError(null)
+    if (!familyId) return
+    let active = true
 
     supabase
       .from('lessons')
@@ -22,9 +27,8 @@ export function useLessons(familyId: string | null) {
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
       .then(({ data, error }) => {
-        if (error) setError(error.message)
-        else setLessons(data ?? [])
-        setLoading(false)
+        if (!active) return
+        setSnapshot({ familyId, lessons: data ?? [], error: error?.message ?? null })
       })
 
     const channel = supabase
@@ -33,22 +37,34 @@ export function useLessons(familyId: string | null) {
         'postgres_changes',
         { event: '*', schema: 'public', table: 'lessons', filter: `family_id=eq.${familyId}` },
         (payload) => {
-          setLessons((prev) => {
-            if (payload.eventType === 'INSERT') return [payload.new as Lesson, ...prev]
-            if (payload.eventType === 'UPDATE')
-              return prev.map((l) => (l.id === (payload.new as Lesson).id ? (payload.new as Lesson) : l))
-            if (payload.eventType === 'DELETE')
-              return prev.filter((l) => l.id !== (payload.old as Lesson).id)
-            return prev
+          setSnapshot((prev) => {
+            if (!prev || prev.familyId !== familyId) return prev
+            const lessons = prev.lessons
+            const row = payload.new as Lesson
+            let next = lessons
+            if (payload.eventType === 'INSERT') next = [row, ...lessons]
+            else if (payload.eventType === 'UPDATE')
+              next = row.deleted_at
+                ? lessons.filter((l) => l.id !== row.id)
+                : lessons.map((l) => (l.id === row.id ? row : l))
+            else if (payload.eventType === 'DELETE')
+              next = lessons.filter((l) => l.id !== (payload.old as Lesson).id)
+            return { ...prev, lessons: next }
           })
         }
       )
       .subscribe()
 
     return () => {
+      active = false
       supabase.removeChannel(channel)
     }
   }, [familyId])
 
-  return { lessons, loading, error }
+  const current = familyId && snapshot?.familyId === familyId ? snapshot : null
+  return {
+    lessons: current?.lessons ?? NO_LESSONS,
+    loading: familyId != null && !current,
+    error: current?.error ?? null,
+  }
 }

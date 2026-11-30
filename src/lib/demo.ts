@@ -63,6 +63,18 @@ function daysAgo(days: number, hour = 10): string {
   return d.toISOString()
 }
 
+type Ph = [text: string, translation: string]
+type Wd = [term: string, meaning: string, phrase: number]
+
+function study(phrases: Ph[], words: Wd[]) {
+  return {
+    version: 1,
+    phrases: phrases.map(([text, translation]) => ({ start: null, end: null, text, translation })),
+    words: words.map(([term, meaning, phrase]) => ({ term, meaning, phrase })),
+    built_at: new Date().toISOString(),
+  }
+}
+
 const SEED_LESSONS = [
   {
     title: 'Saying good morning',
@@ -70,6 +82,19 @@ const SEED_LESSONS = [
     translation: "Good morning! How are you today? I'm fine, thank you.",
     cultural_note:
       "'Dobro jutro' is used until mid-morning, after which people switch to 'Dobar dan' (good day).",
+    study: study(
+      [
+        ['Dobro jutro!', 'Good morning!'],
+        ['Kako si danas?', 'How are you today?'],
+        ['Ja sam dobro, hvala.', "I'm fine, thank you."],
+      ],
+      [
+        ['jutro', 'morning', 0],
+        ['danas', 'today', 1],
+        ['dobro', 'good, well', 2],
+        ['hvala', 'thank you', 2],
+      ]
+    ),
     days: 2,
   },
   {
@@ -80,6 +105,23 @@ const SEED_LESSONS = [
       'For the walnut roll you need flour, milk, yeast, eggs and lots of walnuts. The dough has to rise well.',
     cultural_note:
       'Orehnjača is a holiday bake for Christmas and Easter, and most families keep their own version of the filling.',
+    study: study(
+      [
+        [
+          'Za orehnjaču trebaš brašno, mlijeko, kvasac, jaja i puno oraha.',
+          'For the walnut roll you need flour, milk, yeast, eggs and lots of walnuts.',
+        ],
+        ['Tijesto mora dobro narasti.', 'The dough has to rise well.'],
+      ],
+      [
+        ['brašno', 'flour', 0],
+        ['mlijeko', 'milk', 0],
+        ['kvasac', 'yeast', 0],
+        ['jaja', 'eggs (jaje)', 0],
+        ['oraha', 'walnuts (orah)', 0],
+        ['tijesto', 'dough', 1],
+      ]
+    ),
     days: 5,
   },
   {
@@ -87,6 +129,7 @@ const SEED_LESSONS = [
     transcript: 'Volim te, dušo moja. Uvijek ćeš imati mjesto kod mene.',
     translation: 'I love you, my dear. You will always have a place with me.',
     cultural_note: null,
+    study: null,
     days: 9,
   },
   {
@@ -94,6 +137,16 @@ const SEED_LESSONS = [
     transcript: 'Jedan, dva, tri, četiri, pet.',
     translation: 'One, two, three, four, five.',
     cultural_note: null,
+    study: study(
+      [['Jedan, dva, tri, četiri, pet.', 'One, two, three, four, five.']],
+      [
+        ['jedan', 'one', 0],
+        ['dva', 'two', 0],
+        ['tri', 'three', 0],
+        ['četiri', 'four', 0],
+        ['pet', 'five', 0],
+      ]
+    ),
     days: 14,
   },
   {
@@ -104,6 +157,7 @@ const SEED_LESSONS = [
       'When I was little, we lived in a small village near the sea. Every morning we went to fetch water from the spring.',
     cultural_note:
       'Before running water reached many coastal villages, fetching water from the spring was a daily job, often given to children.',
+    study: null,
     days: 21,
   },
 ]
@@ -115,6 +169,51 @@ const DEMO_CAPTURE = {
   translation: 'Thank you very much! Goodbye, see you tomorrow.',
   cultural_note:
     "'Hvala lijepa' literally means 'beautiful thanks', a warmer way of saying thank you.",
+}
+
+const DEMO_CAPTURE_STUDY = study(
+  [
+    ['Hvala lijepa!', 'Thank you very much!'],
+    ['Doviđenja, vidimo se sutra.', 'Goodbye, see you tomorrow.'],
+  ],
+  [
+    ['hvala lijepa', 'thank you very much (lit. "beautiful thanks")', 0],
+    ['doviđenja', 'goodbye', 1],
+    ['sutra', 'tomorrow', 1],
+  ]
+)
+
+// Hand-written study material for the two seed lessons that ship without
+// it, so "Prepare practice" has something real to show.
+const DEMO_PREPARED: Record<string, ReturnType<typeof study>> = {
+  'Volim te, dušo moja. Uvijek ćeš imati mjesto kod mene.': study(
+    [
+      ['Volim te, dušo moja.', 'I love you, my dear.'],
+      ['Uvijek ćeš imati mjesto kod mene.', 'You will always have a place with me.'],
+    ],
+    [
+      ['volim te', 'I love you', 0],
+      ['dušo moja', 'my dear (lit. "my soul")', 0],
+      ['uvijek', 'always', 1],
+      ['kod mene', 'with me, at my place', 1],
+    ]
+  ),
+  'Kad sam bila mala, živjeli smo u malom selu blizu mora. Svako jutro smo išli po vodu na izvor.': study(
+    [
+      [
+        'Kad sam bila mala, živjeli smo u malom selu blizu mora.',
+        'When I was little, we lived in a small village near the sea.',
+      ],
+      ['Svako jutro smo išli po vodu na izvor.', 'Every morning we went to fetch water from the spring.'],
+    ],
+    [
+      ['selu', 'village (selo)', 0],
+      ['mora', 'sea (more)', 0],
+      ['vodu', 'water (voda)', 1],
+      ['izvor', 'spring, water source', 1],
+    ]
+  ),
+  [DEMO_CAPTURE.transcript]: DEMO_CAPTURE_STUDY,
 }
 
 function seed(): Db {
@@ -141,6 +240,8 @@ function seed(): Db {
       transcript: l.transcript,
       translation: l.translation,
       cultural_note: l.cultural_note,
+      study: l.study,
+      segments: null,
       language_code: 'hr',
       created_at: daysAgo(l.days),
       deleted_at: null,
@@ -201,6 +302,8 @@ function defaultsFor(table: string): Row {
         title: null,
         translation: null,
         cultural_note: null,
+        segments: null,
+        study: null,
       }
     case 'family_invites':
       return {
@@ -355,6 +458,11 @@ export function createDemoClient() {
   const db = seed()
   const audio = new Map<string, string>()
 
+  // Dev-only handle for poking at demo data from the console / browser tests.
+  if (import.meta.env.DEV) {
+    ;(window as unknown as { __heritageDemo?: unknown }).__heritageDemo = { db, audio }
+  }
+
   const findTeacherLanguage = () =>
     (db.teachers[0]?.native_language as string | undefined) ?? 'hr'
 
@@ -433,6 +541,14 @@ export function createDemoClient() {
           await sleep(1200)
           lesson.translation ??= DEMO_CAPTURE.translation
           return { data: { lesson_id: lesson.id, translation: lesson.translation }, error: null }
+        }
+        if (name === 'study') {
+          if (lesson.study && !body.rebuild) {
+            return { data: { lesson_id: lesson.id, study: lesson.study }, error: null }
+          }
+          await sleep(1400)
+          lesson.study = DEMO_PREPARED[String(lesson.transcript)] ?? DEMO_CAPTURE_STUDY
+          return { data: { lesson_id: lesson.id, study: lesson.study }, error: null }
         }
         if (name === 'extract-note') {
           await sleep(1200)

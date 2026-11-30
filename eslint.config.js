@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores(['dist', 'node_modules.nosync']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -19,5 +19,12 @@ export default defineConfig([
       ecmaVersion: 2020,
       globals: globals.browser,
     },
+  },
+  {
+    // shadcn/ui primitives export variant helpers next to components, and the
+    // auth module exports its provider alongside the hook. Fast refresh just
+    // does a full reload for these files, which is fine.
+    files: ['src/components/ui/**/*.tsx', 'src/hooks/useAuth.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
   },
 ])

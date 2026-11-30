@@ -3,41 +3,25 @@
 // writes it back to the lesson row.
 
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'
-import { createClient } from 'jsr:@supabase/supabase-js@2'
-
-const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY')!
-const MODEL = 'claude-haiku-4-5-20251001'
-
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers':
-    'authorization, x-client-info, apikey, content-type',
-}
+import { json, readJsonBody } from '../_shared/http.ts'
+import { adminClient, callerCanSee } from '../_shared/supabase.ts'
+import { anthropic, describeError, MODEL, responseText, stopProblem } from '../_shared/claude.ts'
 
 interface Body {
   lesson_id: string
 }
 
 serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: CORS_HEADERS })
-  }
-  if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
-  let body: Body
-  try {
-    body = await req.json()
-  } catch {
-    return json({ error: 'invalid_json' }, 400)
-  }
+  const parsed = await readJsonBody<Body>(req)
+  if ('response' in parsed) return parsed.response
+  const body = parsed.body
   if (!body.lesson_id) return json({ error: 'missing_lesson_id' }, 400)
 
-  const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
-    auth: { persistSession: false },
-  })
+  if (!(await callerCanSee(req, 'lessons', body.lesson_id))) {
+    return json({ error: 'lesson_not_found' }, 404)
+  }
 
+  const admin = adminClient()
   const { data: lesson, error } = await admin
     .from('lessons')
     .select('id, transcript, language_code, translation')
@@ -45,6 +29,7 @@ serve(async (req) => {
     .single()
   if (error || !lesson) return json({ error: 'lesson_not_found' }, 404)
   if (lesson.translation) return json({ lesson_id: lesson.id, translation: lesson.translation })
+  if (!lesson.transcript?.trim()) return json({ error: 'empty_transcript' }, 400)
 
   const prompt = `You are translating a short audio transcript of a grandparent teaching their family their native language. The source language code is "${lesson.language_code}".
 
@@ -55,32 +40,21 @@ Transcript:
 ${lesson.transcript}
 """`
 
-  const resp = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'x-api-key': ANTHROPIC_API_KEY,
-      'anthropic-version': '2023-06-01',
-      'content-type': 'application/json',
-    },
-    body: JSON.stringify({
+  let message
+  try {
+    message = await anthropic.messages.create({
       model: MODEL,
-      max_tokens: 1024,
+      max_tokens: 4096,
+      output_config: { effort: 'low' },
       messages: [{ role: 'user', content: prompt }],
-    }),
-  })
-  if (!resp.ok) {
-    const detail = await resp.text()
-    return json({ error: 'claude_failed', detail }, 502)
+    })
+  } catch (e) {
+    return json({ error: 'claude_failed', detail: describeError(e) }, 502)
   }
-  const data = await resp.json() as {
-    content: Array<{ type: string; text: string }>
-  }
-  const translation = data.content
-    .filter((c) => c.type === 'text')
-    .map((c) => c.text)
-    .join('\n')
-    .trim()
+  const problem = stopProblem(message)
+  if (problem) return json({ error: 'claude_failed', detail: problem }, 502)
 
+  const translation = responseText(message)
   const { error: uErr } = await admin
     .from('lessons')
     .update({ translation })
@@ -89,10 +63,3 @@ ${lesson.transcript}
 
   return json({ lesson_id: lesson.id, translation })
 })
-
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS_HEADERS, 'content-type': 'application/json' },
-  })
-}

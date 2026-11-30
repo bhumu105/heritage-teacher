@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight, Mic } from 'lucide-react'
 import { LibraryGrid } from '@/components/LibraryGrid'
+import { PracticeTeaser } from '@/components/PracticeTeaser'
 import { useAuth } from '@/hooks/useAuth'
 import { useLessons } from '@/hooks/useLessons'
 import { useTeacher } from '@/hooks/useTeacher'
@@ -44,6 +45,8 @@ export function LibraryPage() {
         </span>
         <ChevronRight className="h-6 w-6 shrink-0 transition-transform group-hover:translate-x-1" />
       </Link>
+
+      <PracticeTeaser lessons={lessons} />
 
       <LibraryGrid lessons={lessons} loading={loading} error={error} />
     </div>

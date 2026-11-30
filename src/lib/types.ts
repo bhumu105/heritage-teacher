@@ -58,6 +58,36 @@ export interface RecordingSession {
   raw_audio_uri: string | null
 }
 
+/** One of Whisper's timed segments, in seconds from the start of the audio. */
+export interface WhisperSegment {
+  start: number
+  end: number
+  text: string
+}
+
+/** A short, sayable chunk of a lesson. Timings are null when unknown. */
+export interface StudyPhrase {
+  start: number | null
+  end: number | null
+  text: string
+  translation: string
+}
+
+/** A key word or expression; `phrase` indexes into LessonStudy.phrases. */
+export interface StudyWord {
+  term: string
+  meaning: string
+  phrase: number
+}
+
+/** Study material built by the `study` Edge Function. */
+export interface LessonStudy {
+  version: 1
+  phrases: StudyPhrase[]
+  words: StudyWord[]
+  built_at?: string
+}
+
 export interface Lesson {
   id: UUID
   session_id: UUID
@@ -69,6 +99,9 @@ export interface Lesson {
   language_code: string
   created_at: string
   deleted_at: string | null
+  /** Added in migration 0005; undefined until it is applied. */
+  segments?: WhisperSegment[] | null
+  study?: LessonStudy | null
 }
 
 export interface FamilyInvite {
@@ -81,50 +114,58 @@ export interface FamilyInvite {
   consumed_at: string | null
 }
 
-// Narrow database shape — expand as Supabase codegen matures.
-// The Supabase client is typed to <Database>; missing tables surface as errors.
-export interface Database {
+// Database shape for the typed Supabase client. supabase-js needs each Row to
+// be a plain object type (interfaces lack the implicit index signature it
+// checks for) and every table to list its Relationships; without both, every
+// query resolves to `never`. Regenerate with `supabase gen types typescript`
+// if the schema grows much further.
+type Plain<T> = { [K in keyof T]: T[K] }
+
+type Table<Row, Relationships extends Relationship[] = []> = {
+  Row: Plain<Row>
+  Insert: Partial<Plain<Row>>
+  Update: Partial<Plain<Row>>
+  Relationships: Relationships
+}
+
+type Relationship = {
+  foreignKeyName: string
+  columns: string[]
+  isOneToOne?: boolean
+  referencedRelation: string
+  referencedColumns: string[]
+}
+
+export type Database = {
   public: {
     Tables: {
-      families: { Row: Family; Insert: Partial<Family>; Update: Partial<Family> }
-      family_members: {
-        Row: FamilyMember
-        Insert: Partial<FamilyMember>
-        Update: Partial<FamilyMember>
-      }
-      teachers: {
-        Row: Teacher
-        Insert: Partial<Teacher>
-        Update: Partial<Teacher>
-      }
-      consent_records: {
-        Row: ConsentRecord
-        Insert: Partial<ConsentRecord>
-        Update: Partial<ConsentRecord>
-      }
-      recording_sessions: {
-        Row: RecordingSession
-        Insert: Partial<RecordingSession>
-        Update: Partial<RecordingSession>
-      }
-      lessons: {
-        Row: Lesson
-        Insert: Partial<Lesson>
-        Update: Partial<Lesson>
-      }
-      family_invites: {
-        Row: FamilyInvite
-        Insert: Partial<FamilyInvite>
-        Update: Partial<FamilyInvite>
-      }
+      families: Table<Family>
+      family_members: Table<FamilyMember>
+      teachers: Table<Teacher>
+      consent_records: Table<ConsentRecord>
+      recording_sessions: Table<RecordingSession>
+      lessons: Table<
+        Lesson,
+        [
+          {
+            foreignKeyName: 'lessons_session_id_fkey'
+            columns: ['session_id']
+            isOneToOne: false
+            referencedRelation: 'recording_sessions'
+            referencedColumns: ['id']
+          },
+        ]
+      >
+      family_invites: Table<FamilyInvite>
     }
-    Views: Record<string, never>
+    Views: { [_ in never]: never }
     Functions: {
       consume_family_invite: {
         Args: { invite_code: string }
         Returns: UUID
       }
     }
-    Enums: Record<string, never>
+    Enums: { [_ in never]: never }
+    CompositeTypes: { [_ in never]: never }
   }
 }

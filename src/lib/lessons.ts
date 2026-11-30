@@ -48,10 +48,10 @@ export async function createSignedAudioUrl(path: string): Promise<{
   return { url: data?.signedUrl ?? null, error: error?.message ?? null }
 }
 
-/** Edit the lesson's transcript or translation. Updates `created_at`-neighbour fields only. */
+/** Edit the lesson's title, transcript, translation, note or study material. */
 export async function updateLesson(
   id: UUID,
-  patch: Partial<Pick<Lesson, 'title' | 'transcript' | 'translation' | 'cultural_note'>>
+  patch: Partial<Pick<Lesson, 'title' | 'transcript' | 'translation' | 'cultural_note' | 'study'>>
 ): Promise<string | null> {
   const { error } = await supabase.from('lessons').update(patch).eq('id', id)
   return error?.message ?? null
@@ -82,4 +82,21 @@ export async function ensureCulturalNote(lessonId: UUID): Promise<{
     return { culturalNote: null, error: error.message }
   }
   return { culturalNote: data?.cultural_note ?? null, error: null }
+}
+
+/**
+ * Map of recording session id → storage path of its lesson audio, for every
+ * session in the family. Used by flashcards to play each card's phrase.
+ */
+export async function fetchAudioPaths(familyId: UUID): Promise<Map<UUID, string>> {
+  const { data, error } = await supabase
+    .from('recording_sessions')
+    .select('id, raw_audio_uri')
+    .eq('family_id', familyId)
+  const map = new Map<UUID, string>()
+  if (error || !data) return map
+  for (const row of data as Pick<RecordingSession, 'id' | 'raw_audio_uri'>[]) {
+    if (row.raw_audio_uri) map.set(row.id, row.raw_audio_uri)
+  }
+  return map
 }

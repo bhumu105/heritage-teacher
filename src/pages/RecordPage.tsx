@@ -23,6 +23,7 @@ import {
   invokeTranslate,
   uploadToRecordings,
 } from '@/lib/recording'
+import { buildStudy } from '@/lib/buildStudy'
 import { cn } from '@/lib/utils'
 import type { UUID } from '@/lib/types'
 
@@ -96,6 +97,7 @@ export function RecordPage() {
   const [transcript, setTranscript] = useState<string | null>(null)
   const [translation, setTranslation] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [noteMsg, setNoteMsg] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [paperFormAttested, setPaperFormAttested] = useState(false)
   const [grantingConsent, setGrantingConsent] = useState(false)
@@ -179,6 +181,7 @@ export function RecordPage() {
     setTranscript(null)
     setTranslation(null)
     setErrorMsg(null)
+    setNoteMsg(null)
 
     // 1. Upload audio.
     const { path, error: upErr } = await uploadToRecordings(
@@ -224,6 +227,14 @@ export function RecordPage() {
     } else {
       setTranslation(tr ?? '')
     }
+
+    // 4. Study material for practice + flashcards. Optional: if it fails, the
+    //    lesson page offers a "Prepare practice" button instead.
+    setStatusStep('preparing')
+    const { error: studyErr } = await buildStudy(newLessonId)
+    if (studyErr) {
+      setNoteMsg('Practice phrases can be made later from the lesson page.')
+    }
     setStatusStep('done')
     setPhase('done')
     setUploading(false)
@@ -251,6 +262,7 @@ export function RecordPage() {
     setTranscript(null)
     setTranslation(null)
     setErrorMsg(null)
+    setNoteMsg(null)
     setStatusStep('uploading')
     setPhase('needs-consent-clip')
   }
@@ -365,6 +377,7 @@ export function RecordPage() {
             transcript={transcript}
             translation={translation}
             errorMsg={errorMsg}
+            note={noteMsg}
           />
           {phase === 'done' && (
             <div className="flex flex-col gap-3 sm:flex-row">

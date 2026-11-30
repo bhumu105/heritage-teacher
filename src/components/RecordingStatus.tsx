@@ -6,6 +6,7 @@ export type StatusStep =
   | 'uploading'
   | 'transcribing'
   | 'translating'
+  | 'preparing'
   | 'done'
   | 'error'
 
@@ -14,12 +15,15 @@ interface RecordingStatusProps {
   transcript?: string | null
   translation?: string | null
   errorMsg?: string | null
+  /** Gentle, non-error note (e.g. an optional step was skipped). */
+  note?: string | null
 }
 
 const PIPELINE: { key: StatusStep; label: string }[] = [
   { key: 'uploading', label: 'Saving the recording' },
   { key: 'transcribing', label: 'Writing down what was said' },
   { key: 'translating', label: 'Translating to English' },
+  { key: 'preparing', label: 'Making practice phrases' },
 ]
 
 /**
@@ -32,6 +36,7 @@ export function RecordingStatus({
   transcript,
   translation,
   errorMsg,
+  note,
 }: RecordingStatusProps) {
   const currentIndex =
     step === 'done' ? PIPELINE.length : PIPELINE.findIndex((p) => p.key === step)
@@ -93,6 +98,7 @@ export function RecordingStatus({
         )}
 
         {errorMsg && <p className="text-sm text-red-600">{errorMsg}</p>}
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
       </CardContent>
     </Card>
   )

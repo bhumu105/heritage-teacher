@@ -7,6 +7,8 @@ import { OnboardingPage } from '@/pages/OnboardingPage'
 import { RecordPage } from '@/pages/RecordPage'
 import { LibraryPage } from '@/pages/LibraryPage'
 import { LessonDetailPage } from '@/pages/LessonDetailPage'
+import { PracticeLessonPage } from '@/pages/PracticeLessonPage'
+import { PracticePage } from '@/pages/PracticePage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { JoinPage } from '@/pages/JoinPage'
 
@@ -37,6 +39,8 @@ export default function App() {
             <Route path="/record" element={<RecordPage />} />
             <Route path="/library" element={<LibraryPage />} />
             <Route path="/lessons/:id" element={<LessonDetailPage />} />
+            <Route path="/lessons/:id/practice" element={<PracticeLessonPage />} />
+            <Route path="/practice" element={<PracticePage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Routes>

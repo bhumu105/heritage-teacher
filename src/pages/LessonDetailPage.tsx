@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { format } from 'date-fns'
-import { ArrowLeft, Loader2, Pencil, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowLeft, ChevronRight, GraduationCap, Loader2, Pencil, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
 import { AudioPlayer } from '@/components/AudioPlayer'
 import { DeleteConfirm } from '@/components/DeleteConfirm'
+import { PhraseList } from '@/components/PhraseList'
+import { useLessonAudio } from '@/hooks/useLessonAudio'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -23,6 +25,8 @@ import {
   softDeleteLesson,
   updateLesson,
 } from '@/lib/lessons'
+import { buildStudy } from '@/lib/buildStudy'
+import { lessonStudy } from '@/lib/study'
 import type { Lesson, RecordingSession } from '@/lib/types'
 
 type Status = 'loading' | 'ready' | 'not-found' | 'error'
@@ -31,10 +35,29 @@ export function LessonDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
 
-  const [status, setStatus] = useState<Status>('loading')
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
-  const [lesson, setLesson] = useState<Lesson | null>(null)
-  const [session, setSession] = useState<RecordingSession | null>(null)
+  // The fetched lesson, tagged with the id it was fetched for, so a stale
+  // result never shows while a newly opened lesson is still loading.
+  const [loaded, setLoaded] = useState<{
+    id: string
+    lesson: Lesson | null
+    session: RecordingSession | null
+    error: string | null
+  } | null>(null)
+  const current = id && loaded?.id === id ? loaded : null
+  const lesson = current?.lesson ?? null
+  const session = current?.session ?? null
+  const errorMsg = current?.error ?? null
+  const status: Status = !id
+    ? 'not-found'
+    : !current
+      ? 'loading'
+      : current.error
+        ? 'error'
+        : !current.lesson
+          ? 'not-found'
+          : 'ready'
+  const setLesson = (next: Lesson) =>
+    setLoaded((prev) => (prev ? { ...prev, lesson: next } : prev))
 
   const [editing, setEditing] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
@@ -44,29 +67,18 @@ export function LessonDetailPage() {
   const [saveMsg, setSaveMsg] = useState<string | null>(null)
   const [fetchingNote, setFetchingNote] = useState(false)
   const [noteError, setNoteError] = useState<string | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const [prepareError, setPrepareError] = useState<string | null>(null)
 
-  // Initial load.
+  const study = lesson ? lessonStudy(lesson) : null
+  const { url: audioUrl } = useLessonAudio(session?.raw_audio_uri ?? null)
+
+  // Load (or reload, when the route id changes).
   useEffect(() => {
+    if (!id) return
     let active = true
-    if (!id) {
-      setStatus('not-found')
-      return
-    }
-    setStatus('loading')
-    fetchLessonWithSession(id).then(({ lesson, session, error }) => {
-      if (!active) return
-      if (error) {
-        setErrorMsg(error)
-        setStatus('error')
-        return
-      }
-      if (!lesson) {
-        setStatus('not-found')
-        return
-      }
-      setLesson(lesson)
-      setSession(session)
-      setStatus('ready')
+    fetchLessonWithSession(id).then((result) => {
+      if (active) setLoaded({ id, ...result })
     })
     return () => {
       active = false
@@ -96,10 +108,15 @@ export function LessonDetailPage() {
     }
     setSaving(true)
     setSaveMsg(null)
+    const transcriptChanged = transcriptDraft !== lesson.transcript
     const patch = {
       title: titleDraft.trim() || null,
       transcript: transcriptDraft,
       translation: translationDraft || null,
+      // Phrases were built from the old wording; clear them so practice gets
+      // rebuilt from the corrected transcript. (Only touch the column when it
+      // has data, so this also works before migration 0005 is applied.)
+      ...(transcriptChanged && lesson.study ? { study: null } : {}),
     }
     const err = await updateLesson(lesson.id, patch)
     if (err) {
@@ -123,6 +140,19 @@ export function LessonDetailPage() {
       return
     }
     setLesson({ ...lesson, cultural_note: culturalNote })
+  }
+
+  async function prepareStudy(rebuild = false) {
+    if (!lesson) return
+    setPreparing(true)
+    setPrepareError(null)
+    const { study: built, error } = await buildStudy(lesson.id, rebuild)
+    setPreparing(false)
+    if (error || !built) {
+      setPrepareError(error ?? 'Could not prepare practice.')
+      return
+    }
+    setLesson({ ...lesson, study: built })
   }
 
   async function handleDelete(): Promise<string | null> {
@@ -248,6 +278,51 @@ export function LessonDetailPage() {
             </div>
           </div>
         </>
+      ) : study ? (
+        <>
+          <Link
+            to={`/lessons/${lesson.id}/practice`}
+            className="group flex items-center gap-4 rounded-2xl bg-primary p-5 text-primary-foreground shadow-md transition hover:shadow-lg active:scale-[0.99]"
+          >
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15">
+              <GraduationCap className="h-6 w-6" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-heading text-xl font-semibold">Practise this lesson</span>
+              <span className="block text-sm opacity-85">
+                Listen, repeat and record yourself, one phrase at a time
+              </span>
+            </span>
+            <ChevronRight className="h-6 w-6 shrink-0 transition-transform group-hover:translate-x-1" />
+          </Link>
+
+          <PhraseList study={study} audioUrl={audioUrl} />
+
+          <details className="group rounded-2xl border border-border p-4">
+            <summary className="cursor-pointer select-none text-sm font-medium text-muted-foreground">
+              Full transcript and translation
+            </summary>
+            <div className="mt-4 space-y-4">
+              <p className="whitespace-pre-wrap text-lg leading-relaxed">{lesson.transcript}</p>
+              {lesson.translation && (
+                <p className="whitespace-pre-wrap leading-relaxed text-muted-foreground italic">
+                  {lesson.translation}
+                </p>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => prepareStudy(true)}
+                disabled={preparing}
+                className="-ml-2 text-muted-foreground"
+              >
+                <RefreshCw className={preparing ? 'animate-spin' : undefined} />
+                {preparing ? 'Rebuilding phrases…' : 'Rebuild phrases'}
+              </Button>
+              {prepareError && <p className="text-sm text-red-600">{prepareError}</p>}
+            </div>
+          </details>
+        </>
       ) : (
         <>
           <section className="space-y-2">
@@ -267,6 +342,31 @@ export function LessonDetailPage() {
               {lesson.translation || 'No translation yet.'}
             </p>
           </section>
+
+          {lesson.transcript.trim() && (
+            <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-5 sm:flex-row sm:items-center">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent">
+                <GraduationCap className="h-6 w-6" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="font-heading text-lg font-semibold">Turn this into practice</p>
+                <p className="text-sm text-muted-foreground">
+                  Split the lesson into short phrases you can replay, repeat and
+                  review as flashcards.
+                </p>
+                {prepareError && <p className="mt-2 text-sm text-red-600">{prepareError}</p>}
+              </div>
+              <Button onClick={() => prepareStudy(false)} disabled={preparing} size="lg">
+                {preparing ? (
+                  <>
+                    <Loader2 className="animate-spin" /> Preparing…
+                  </>
+                ) : (
+                  'Prepare practice'
+                )}
+              </Button>
+            </section>
+          )}
         </>
       )}
 

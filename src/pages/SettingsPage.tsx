@@ -113,18 +113,7 @@ export function SettingsPage() {
   }, [familyId])
 
   const refreshConsents = useCallback(async () => {
-    if (!teacher) {
-      setConsentByScope({})
-      return
-    }
-    const rows = await listActiveConsents(teacher.id)
-    // listActiveConsents orders newest-first; reduce keeps the freshest row
-    // per scope when historical duplicates exist.
-    const byScope: Partial<Record<ConsentScope, ConsentRecord>> = {}
-    for (const row of rows) {
-      if (!byScope[row.scope]) byScope[row.scope] = row
-    }
-    setConsentByScope(byScope)
+    setConsentByScope(teacher ? latestByScope(await listActiveConsents(teacher.id)) : {})
   }, [teacher])
 
   useEffect(() => {
@@ -141,17 +130,25 @@ export function SettingsPage() {
     }
   }, [familyId])
 
+  // Initial loads. Event handlers call the refresh* callbacks above.
   useEffect(() => {
-    void refreshInvites()
-  }, [refreshInvites])
+    if (!familyId) return
+    let active = true
+    listOpenInvites(familyId).then((rows) => active && setInvites(rows))
+    listFamilyMembers(familyId).then((rows) => active && setMembers(rows))
+    return () => {
+      active = false
+    }
+  }, [familyId])
 
   useEffect(() => {
-    void refreshMembers()
-  }, [refreshMembers])
-
-  useEffect(() => {
-    void refreshConsents()
-  }, [refreshConsents])
+    if (!teacher) return
+    let active = true
+    listActiveConsents(teacher.id).then((rows) => active && setConsentByScope(latestByScope(rows)))
+    return () => {
+      active = false
+    }
+  }, [teacher])
 
   async function handleSignOut() {
     await signOut()
@@ -527,4 +524,16 @@ export function SettingsPage() {
       </Card>
     </div>
   )
+}
+
+/**
+ * listActiveConsents orders newest-first; keep the freshest row per scope
+ * when historical duplicates exist.
+ */
+function latestByScope(rows: ConsentRecord[]): Partial<Record<ConsentScope, ConsentRecord>> {
+  const byScope: Partial<Record<ConsentScope, ConsentRecord>> = {}
+  for (const row of rows) {
+    if (!byScope[row.scope]) byScope[row.scope] = row
+  }
+  return byScope
 }
