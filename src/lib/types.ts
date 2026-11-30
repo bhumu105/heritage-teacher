@@ -114,6 +114,14 @@ export interface FamilyInvite {
   consumed_at: string | null
 }
 
+/** One learner's flashcard progress (see lib/review.ts for the shape). */
+export interface ReviewStateRow {
+  user_id: UUID
+  /** Validated with parseReviewState before use. */
+  state: unknown
+  updated_at: string
+}
+
 // Database shape for the typed Supabase client. supabase-js needs each Row to
 // be a plain object type (interfaces lack the implicit index signature it
 // checks for) and every table to list its Relationships; without both, every
@@ -157,6 +165,7 @@ export type Database = {
         ]
       >
       family_invites: Table<FamilyInvite>
+      review_state: Table<ReviewStateRow>
     }
     Views: { [_ in never]: never }
     Functions: {

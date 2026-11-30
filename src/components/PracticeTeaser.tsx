@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Flame, GraduationCap } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
-import { buildCards, loadReviewState, pickSession, practisedToday, streak } from '@/lib/review'
+import { useReviewState } from '@/hooks/useReviewState'
+import { buildCards, pickSession, practisedToday, streak } from '@/lib/review'
 import type { Lesson } from '@/lib/types'
 
 /**
@@ -13,7 +14,7 @@ export function PracticeTeaser({ lessons }: { lessons: Lesson[] }) {
   const { user } = useAuth()
   const [now] = useState(() => Date.now())
   const cards = useMemo(() => buildCards(lessons), [lessons])
-  const state = useMemo(() => loadReviewState(user?.id), [user?.id])
+  const { state } = useReviewState(user?.id)
 
   if (cards.length === 0) return null
 

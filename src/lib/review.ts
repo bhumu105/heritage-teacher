@@ -38,6 +38,8 @@ export interface CardProgress {
   lapses: number
   /** Epoch ms of the first review, for the new-cards-per-day limit. */
   first?: number
+  /** Epoch ms of the latest review, so devices can merge (latest wins). */
+  last?: number
 }
 
 export interface ReviewState {
@@ -51,6 +53,8 @@ export interface ReviewState {
 export const BOX_INTERVAL_DAYS = [0, 1, 3, 7, 14, 30, 60, 120]
 const MAX_BOX = BOX_INTERVAL_DAYS.length - 1
 const DAY_MS = 86_400_000
+/** How many practice days to remember (enough for any realistic streak). */
+const MAX_DAYS = 400
 
 export const SESSION_SIZE = 20
 /** New cards introduced per day, so the review pile stays manageable. */
@@ -225,9 +229,10 @@ export function grade(state: ReviewState, cardId: string, g: Grade, now: number)
         reviews: (prev?.reviews ?? 0) + 1,
         lapses: (prev?.lapses ?? 0) + (g === 'again' && prev ? 1 : 0),
         first: prev?.first ?? now,
+        last: now,
       },
     },
-    days: state.days.includes(today) ? state.days : [...state.days, today].slice(-400),
+    days: state.days.includes(today) ? state.days : [...state.days, today].slice(-MAX_DAYS),
   }
 }
 
@@ -254,6 +259,91 @@ export function practisedToday(days: string[], now: number): boolean {
   return days.includes(localDate(now))
 }
 
+// ----- Merging (for syncing between devices) -----
+
+/**
+ * Validates review state from storage or the server. Anything malformed is
+ * dropped rather than trusted: a bad card entry is skipped, a bad blob is
+ * treated as empty.
+ */
+export function parseReviewState(raw: unknown): ReviewState {
+  if (!raw || typeof raw !== 'object') return emptyState()
+  const r = raw as Record<string, unknown>
+  if (r.version !== 1 || !r.cards || typeof r.cards !== 'object') return emptyState()
+
+  const cards: Record<string, CardProgress> = {}
+  for (const [id, value] of Object.entries(r.cards as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue
+    const v = value as Record<string, unknown>
+    const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : undefined)
+    const box = num(v.box)
+    const due = num(v.due)
+    if (box == null || due == null) continue
+    cards[id] = {
+      box: Math.max(0, Math.min(BOX_INTERVAL_DAYS.length - 1, Math.floor(box))),
+      due,
+      reviews: num(v.reviews) ?? 0,
+      lapses: num(v.lapses) ?? 0,
+      ...(num(v.first) != null ? { first: num(v.first) } : {}),
+      ...(num(v.last) != null ? { last: num(v.last) } : {}),
+    }
+  }
+  const days = Array.isArray(r.days)
+    ? r.days.filter((d): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d))
+    : []
+  return { version: 1, cards, days: [...new Set(days)].sort().slice(-MAX_DAYS) }
+}
+
+/** The more recent of two progress records for the same card. */
+function newer(a: CardProgress, b: CardProgress): CardProgress {
+  const la = a.last ?? 0
+  const lb = b.last ?? 0
+  if (la !== lb) return la > lb ? a : b
+  if (a.reviews !== b.reviews) return a.reviews > b.reviews ? a : b
+  return a.due >= b.due ? a : b
+}
+
+/**
+ * Combines two devices' progress: for each card the most recent review wins,
+ * practice days are unioned, and the first-seen time is the earliest known.
+ * Commutative and idempotent, so syncing in any order converges.
+ */
+export function mergeStates(a: ReviewState, b: ReviewState): ReviewState {
+  const cards: Record<string, CardProgress> = { ...a.cards }
+  for (const [id, pb] of Object.entries(b.cards)) {
+    const pa = cards[id]
+    if (!pa) {
+      cards[id] = pb
+      continue
+    }
+    const winner = newer(pa, pb)
+    const firsts = [pa.first, pb.first].filter((x): x is number => x != null)
+    cards[id] = firsts.length ? { ...winner, first: Math.min(...firsts) } : winner
+  }
+  const days = [...new Set([...a.days, ...b.days])].sort().slice(-MAX_DAYS)
+  return { version: 1, cards, days }
+}
+
+/** True when two states hold the same progress (ignoring key order). */
+export function sameState(a: ReviewState, b: ReviewState): boolean {
+  const ak = Object.keys(a.cards)
+  if (ak.length !== Object.keys(b.cards).length) return false
+  if (a.days.length !== b.days.length || a.days.some((d, i) => d !== b.days[i])) return false
+  return ak.every((k) => {
+    const x = a.cards[k]
+    const y = b.cards[k]
+    return (
+      y != null &&
+      x.box === y.box &&
+      x.due === y.due &&
+      x.reviews === y.reviews &&
+      x.lapses === y.lapses &&
+      x.first === y.first &&
+      x.last === y.last
+    )
+  })
+}
+
 // ----- Persistence (per user, this browser only) -----
 
 const storageKey = (userId: string) => `heritage-teacher:review:${userId}`
@@ -262,16 +352,7 @@ export function loadReviewState(userId: string | null | undefined): ReviewState 
   if (!userId) return emptyState()
   try {
     const raw = localStorage.getItem(storageKey(userId))
-    if (!raw) return emptyState()
-    const parsed = JSON.parse(raw) as Partial<ReviewState>
-    if (parsed.version !== 1 || typeof parsed.cards !== 'object' || !parsed.cards) {
-      return emptyState()
-    }
-    return {
-      version: 1,
-      cards: parsed.cards,
-      days: Array.isArray(parsed.days) ? parsed.days.filter((d) => typeof d === 'string') : [],
-    }
+    return raw ? parseReviewState(JSON.parse(raw)) : emptyState()
   } catch {
     return emptyState()
   }

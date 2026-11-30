@@ -325,7 +325,7 @@ interface Result {
 }
 
 class Query implements PromiseLike<Result> {
-  private op: 'select' | 'insert' | 'update' | 'delete' = 'select'
+  private op: 'select' | 'insert' | 'upsert' | 'update' | 'delete' = 'select'
   private columns = '*'
   private returning = false
   private payload: Row | Row[] | null = null
@@ -350,6 +350,11 @@ class Query implements PromiseLike<Result> {
   }
   insert(rows: Row | Row[]) {
     this.op = 'insert'
+    this.payload = rows
+    return this
+  }
+  upsert(rows: Row | Row[]) {
+    this.op = 'upsert'
     this.payload = rows
     return this
   }
@@ -408,6 +413,17 @@ class Query implements PromiseLike<Result> {
       const incoming = Array.isArray(this.payload) ? this.payload : [this.payload ?? {}]
       out = incoming.map((r) => ({ ...defaultsFor(this.table), ...r }))
       rows.push(...out)
+      if (!this.returning) return { data: null, error: null }
+    } else if (this.op === 'upsert') {
+      const key = this.table === 'review_state' ? 'user_id' : 'id'
+      const incoming = Array.isArray(this.payload) ? this.payload : [this.payload ?? {}]
+      out = incoming.map((r) => {
+        const existing = rows.find((x) => x[key] === r[key])
+        if (existing) return Object.assign(existing, r)
+        const row = { ...defaultsFor(this.table), ...r }
+        rows.push(row)
+        return row
+      })
       if (!this.returning) return { data: null, error: null }
     } else if (this.op === 'update') {
       out = rows.filter(matches)

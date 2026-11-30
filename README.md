@@ -10,7 +10,7 @@ Sibling project to [Bridge](../Bridge%20%3A%20Linkup/). Family-only, no voice cl
 - **Library**: every lesson as a card with transcript, translation and an optional story note.
 - **Phrase by phrase**: each lesson is split into short phrases with English meanings and key words. Tap a phrase to hear just that part of the recording.
 - **Practise a lesson**: one phrase at a time. Hear it (slow / 0.8× / normal, repeat), hide the words to train your ear, record yourself and compare with the teacher. Practice recordings never leave the device.
-- **Flashcards**: phrases and key words become spaced-repetition cards (Again / Got it / Easy), with a daily streak. Progress is kept per learner in the browser.
+- **Flashcards**: phrases and key words become spaced-repetition cards (Again / Got it / Easy), with a daily streak. Progress is saved on the device straight away and synced to the learner's account, so it follows them between phone and laptop (reviews on two devices are merged, never lost).
 - **Family**: invite links, members, consent status.
 - **Demo**: `/demo` runs the whole app on sample data with no sign-in.
 
@@ -51,6 +51,7 @@ Migrations are applied by hand, never with `supabase db push`. Apply the migrati
 
 ```bash
 supabase db query --linked -f supabase/migrations/0005_lesson_study.sql   # also reloads the schema cache
+supabase db query --linked -f supabase/migrations/0006_review_state.sql
 supabase functions deploy transcribe
 supabase functions deploy translate
 supabase functions deploy extract-note
@@ -66,7 +67,7 @@ src/
   lib/         supabase client, types, audio, study + spaced-repetition logic, demo data
   components/  RecordButton, LessonCard, PhraseList, PracticeTeaser, ConsentClipPrompt, ui/
   pages/       Login, Onboarding, Record, Library, LessonDetail, PracticeLesson, Practice, Settings, Join
-  hooks/       useRecording, useLessons, useTeacher, useLessonAudio (clip player), usePersistentState
+  hooks/       useRecording, useLessons, useTeacher, useLessonAudio (clip player), useReviewState (synced flashcard progress), usePersistentState
 supabase/
   migrations/  SQL migrations (schema + Row Level Security)
   functions/   transcribe, translate, extract-note, study (+ _shared helpers)

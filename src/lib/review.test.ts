@@ -8,9 +8,12 @@ import {
   intervalLabel,
   loadReviewState,
   localDate,
+  mergeStates,
   newAllowance,
   nextBox,
+  parseReviewState,
   pickSession,
+  sameState,
   saveReviewState,
   startOfDay,
   streak,
@@ -199,5 +202,59 @@ describe('persistence', () => {
     vi.stubGlobal('localStorage', undefined)
     expect(loadReviewState('u')).toEqual(emptyState())
     expect(() => saveReviewState('u', emptyState())).not.toThrow()
+  })
+})
+
+describe('syncing between devices', () => {
+  const phone = grade(grade(emptyState(), 'a', 'good', NOW - 2 * DAY), 'b', 'good', NOW - 2 * DAY)
+  // The laptop reviewed card "a" again later, and a new card "c".
+  const laptop = grade(grade(phone, 'a', 'easy', NOW), 'c', 'again', NOW)
+
+  it('keeps the most recent review of each card and unions practice days', () => {
+    const stalePhone = phone
+    const merged = mergeStates(stalePhone, laptop)
+    expect(merged.cards.a).toEqual(laptop.cards.a)
+    expect(merged.cards.b).toEqual(phone.cards.b)
+    expect(merged.cards.c).toEqual(laptop.cards.c)
+    expect(merged.days).toEqual([localDate(NOW - 2 * DAY), localDate(NOW)])
+  })
+
+  it('gives the same result in either order and when repeated', () => {
+    const ab = mergeStates(phone, laptop)
+    const ba = mergeStates(laptop, phone)
+    expect(sameState(ab, ba)).toBe(true)
+    expect(sameState(mergeStates(ab, ab), ab)).toBe(true)
+  })
+
+  it('never loses a review made on either device', () => {
+    const phoneLater = grade(phone, 'b', 'again', NOW + 1000)
+    const merged = mergeStates(phoneLater, laptop)
+    expect(merged.cards.b.box).toBe(0)
+    expect(merged.cards.a).toEqual(laptop.cards.a)
+  })
+
+  it('keeps the earliest first-seen time', () => {
+    const x = { version: 1 as const, days: [], cards: { a: { box: 1, due: 5, reviews: 1, lapses: 0, first: 300, last: 300 } } }
+    const y = { version: 1 as const, days: [], cards: { a: { box: 2, due: 9, reviews: 2, lapses: 0, first: 100, last: 400 } } }
+    expect(mergeStates(x, y).cards.a).toMatchObject({ box: 2, first: 100, last: 400 })
+  })
+
+  it('falls back to review count for progress saved before review times existed', () => {
+    const old = { version: 1 as const, days: [], cards: { a: { box: 3, due: 5, reviews: 4, lapses: 0 } } }
+    const fewer = { version: 1 as const, days: [], cards: { a: { box: 1, due: 9, reviews: 1, lapses: 0 } } }
+    expect(mergeStates(fewer, old).cards.a.box).toBe(3)
+  })
+
+  it('validates state from storage or the server', () => {
+    expect(parseReviewState(null)).toEqual(emptyState())
+    expect(parseReviewState({ version: 2, cards: {} })).toEqual(emptyState())
+    const parsed = parseReviewState({
+      version: 1,
+      cards: { ok: { box: 99, due: 5, reviews: 1, lapses: 0 }, bad: { box: 'x' }, worse: null },
+      days: ['2026-11-30', 'nope', '2026-11-29', '2026-11-30'],
+    })
+    expect(Object.keys(parsed.cards)).toEqual(['ok'])
+    expect(parsed.cards.ok.box).toBe(BOX_INTERVAL_DAYS.length - 1)
+    expect(parsed.days).toEqual(['2026-11-29', '2026-11-30'])
   })
 })

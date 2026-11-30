@@ -4,6 +4,8 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronRight,
+  Cloud,
+  CloudOff,
   Ear,
   Flame,
   GraduationCap,
@@ -18,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { loadLessonAudio, useClipPlayer, useLessonAudio } from '@/hooks/useLessonAudio'
 import { useLessons } from '@/hooks/useLessons'
+import { useReviewState, type SyncStatus } from '@/hooks/useReviewState'
 import { usePersistentState } from '@/hooks/usePersistentState'
 import { useTeacher } from '@/hooks/useTeacher'
 import { lessonTitle } from '@/lib/format'
@@ -26,11 +29,9 @@ import {
   buildCards,
   grade as gradeCard,
   intervalLabel,
-  loadReviewState,
   nextBox,
   pickSession,
   practisedToday,
-  saveReviewState,
   streak as streakDays,
   summarize,
   type Grade,
@@ -68,12 +69,7 @@ export function PracticePage() {
     }
   }, [familyId, lessons.length])
 
-  const [state, setState] = useState<ReviewState>(() => loadReviewState(userId))
-  const [loadedFor, setLoadedFor] = useState(userId)
-  if (loadedFor !== userId) {
-    setLoadedFor(userId)
-    setState(loadReviewState(userId))
-  }
+  const { state, update, status: syncStatus } = useReviewState(userId)
 
   const [mode, setMode] = usePersistentState<Mode>('review.mode', 'listen')
   const [session, setSession] = useState<ReviewCard[] | null>(null)
@@ -89,14 +85,8 @@ export function PracticePage() {
   const notReady = allLessons.filter((l) => !lessonStudy(l) && l.transcript.trim())
 
   const onGrade = useCallback(
-    (card: ReviewCard, g: Grade) => {
-      setState((prev) => {
-        const next = gradeCard(prev, card.id, g, Date.now())
-        saveReviewState(userId, next)
-        return next
-      })
-    },
-    [userId]
+    (card: ReviewCard, g: Grade) => update((prev) => gradeCard(prev, card.id, g, Date.now())),
+    [update]
   )
 
   function startExtra() {
@@ -130,6 +120,7 @@ export function PracticePage() {
         <p className="mt-1 text-muted-foreground">
           Little and often: five minutes a day with {teacherName}'s voice goes a long way.
         </p>
+        <SyncNote status={syncStatus} />
       </header>
 
       <section className="grid grid-cols-3 gap-3">
@@ -254,6 +245,27 @@ export function PracticePage() {
         />
       )}
     </div>
+  )
+}
+
+function SyncNote({ status }: { status: SyncStatus }) {
+  const text =
+    status === 'synced'
+      ? 'Progress saved to your account, so it follows you to your other devices.'
+      : status === 'offline'
+        ? "Progress is saved on this device and will sync when you're back online."
+        : 'Syncing your progress…'
+  return (
+    <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+      {status === 'synced' ? (
+        <Cloud className="h-3.5 w-3.5" />
+      ) : status === 'offline' ? (
+        <CloudOff className="h-3.5 w-3.5" />
+      ) : (
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+      )}
+      {text}
+    </p>
   )
 }
 
