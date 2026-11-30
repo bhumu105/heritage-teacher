@@ -11,6 +11,8 @@ interface ConsentClipPromptProps {
   languageName: string
   /** Fires once the teacher has finished saying the consent line. */
   onCaptured: (result: RecordingResult) => void | Promise<void>
+  /** Shared call audio, when recording over a WhatsApp call. */
+  callStream?: MediaStream | null
 }
 
 /**
@@ -24,8 +26,9 @@ export function ConsentClipPrompt({
   teacherName,
   languageName,
   onCaptured,
+  callStream,
 }: ConsentClipPromptProps) {
-  const { state, error, level, start, stop } = useRecording()
+  const { state, error, level, start, stop } = useRecording(callStream)
   const [submitting, setSubmitting] = useState(false)
   const today = format(new Date(), 'MMMM d, yyyy')
 

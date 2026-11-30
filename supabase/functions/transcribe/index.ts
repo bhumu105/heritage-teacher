@@ -87,7 +87,10 @@ serve(async (req) => {
 
   // 4. Call Whisper.
   const form = new FormData()
-  form.append('file', audioBlob, 'audio.webm')
+  // Whisper sniffs the format from the filename extension, so pass the real
+  // one (webm from Chrome, m4a from iOS Safari, ogg, …) instead of assuming webm.
+  const filename = session.raw_audio_uri.split('/').pop() || 'audio.webm'
+  form.append('file', audioBlob, filename)
   form.append('model', 'whisper-1')
   form.append('response_format', 'verbose_json')
   // Pinning the language forces Whisper to decode assuming e.g. Slovene

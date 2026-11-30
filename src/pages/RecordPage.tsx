@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Check, FileText, Loader2, Mic } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
+import { CallAudioConnect } from '@/components/CallAudioConnect'
 import { ConsentClipPrompt } from '@/components/ConsentClipPrompt'
 import { LessonCapture } from '@/components/LessonCapture'
 import { RecordingStatus, type StatusStep } from '@/components/RecordingStatus'
@@ -99,6 +100,12 @@ export function RecordPage() {
   const [paperFormAttested, setPaperFormAttested] = useState(false)
   const [grantingConsent, setGrantingConsent] = useState(false)
   const [consentError, setConsentError] = useState<string | null>(null)
+  const [callStream, setCallStream] = useState<MediaStream | null>(null)
+
+  // Stop sharing the call when leaving the page.
+  useEffect(() => {
+    return () => callStream?.getTracks().forEach((t) => t.stop())
+  }, [callStream])
 
   // Decide the next phase once the teacher + consents load.
   if (phase === 'loading' && !loadingTeacher) {
@@ -325,11 +332,20 @@ export function RecordPage() {
 
       {phase !== 'error' && <Stepper phase={phase} />}
 
+      {(phase === 'needs-consent-clip' || phase === 'ready-to-record') && (
+        <CallAudioConnect
+          teacherName={teacherName}
+          callStream={callStream}
+          onChange={setCallStream}
+        />
+      )}
+
       {phase === 'needs-consent-clip' && (
         <ConsentClipPrompt
           teacherName={teacherName}
           languageName={langName}
           onCaptured={onConsentCaptured}
+          callStream={callStream}
         />
       )}
 
@@ -338,6 +354,7 @@ export function RecordPage() {
           teacherName={teacherName}
           onCommit={onLessonCommitted}
           uploading={uploading}
+          callStream={callStream}
         />
       )}
 

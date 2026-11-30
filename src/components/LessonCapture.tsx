@@ -13,6 +13,8 @@ interface LessonCaptureProps {
   onCommit: (result: RecordingResult) => void | Promise<void>
   /** Disable the whole UI while the parent is uploading. */
   uploading?: boolean
+  /** Shared call audio, when recording over a WhatsApp call. */
+  callStream?: MediaStream | null
 }
 
 const IDEAS = [
@@ -31,8 +33,9 @@ export function LessonCapture({
   teacherName,
   onCommit,
   uploading,
+  callStream,
 }: LessonCaptureProps) {
-  const { state, error, level, start, stop, reset } = useRecording()
+  const { state, error, level, start, stop, reset } = useRecording(callStream)
   const [preview, setPreview] = useState<RecordingResult | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
 

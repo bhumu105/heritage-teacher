@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import {
   createLevelMeter,
   fileExtensionFor,
+  mixStreams,
   pickMimeType,
   requestMicrophone,
   stopStream,
@@ -21,8 +22,12 @@ export interface RecordingResult {
  * the UI can show a live "we are listening" meter. Consumer calls start()
  * to begin and stop() which returns a promise that resolves when the
  * recorder has finalised the blob.
+ *
+ * Pass `callStream` (from requestCallAudio) to record a call: the far side's
+ * audio is mixed with the mic so both voices land in one file. The hook never
+ * stops the call stream — its owner does, so it can be reused across clips.
  */
-export function useRecording() {
+export function useRecording(callStream?: MediaStream | null) {
   const [state, setState] = useState<RecordingState>('idle')
   const [error, setError] = useState<string | null>(null)
   const [level, setLevel] = useState(0)
@@ -33,11 +38,18 @@ export function useRecording() {
   const startedAtRef = useRef<number>(0)
   const resolveRef = useRef<((r: RecordingResult) => void) | null>(null)
   const disposeMeterRef = useRef<(() => void) | null>(null)
+  const disposeMixerRef = useRef<(() => void) | null>(null)
 
   const start = useCallback(async () => {
     try {
       setError(null)
-      const stream = await requestMicrophone()
+      const mic = await requestMicrophone()
+      let stream = mic
+      if (callStream && callStream.getAudioTracks().some((t) => t.readyState === 'live')) {
+        const mixed = mixStreams(mic, callStream)
+        disposeMixerRef.current = mixed.dispose
+        stream = mixed.stream
+      }
       const mimeType = pickMimeType()
       const rec = new MediaRecorder(stream, { mimeType })
       chunksRef.current = []
@@ -52,7 +64,9 @@ export function useRecording() {
         )
         disposeMeterRef.current?.()
         disposeMeterRef.current = null
-        stopStream(stream)
+        disposeMixerRef.current?.()
+        disposeMixerRef.current = null
+        stopStream(mic)
         streamRef.current = null
         recorderRef.current = null
         setLevel(0)
@@ -65,7 +79,7 @@ export function useRecording() {
         })
         resolveRef.current = null
       }
-      streamRef.current = stream
+      streamRef.current = mic
       recorderRef.current = rec
       startedAtRef.current = Date.now()
       disposeMeterRef.current = createLevelMeter(stream, setLevel)
@@ -76,7 +90,7 @@ export function useRecording() {
       setError(message)
       setState('error')
     }
-  }, [])
+  }, [callStream])
 
   const stop = useCallback(() => {
     return new Promise<RecordingResult>((resolve) => {
@@ -88,6 +102,8 @@ export function useRecording() {
   const reset = useCallback(() => {
     disposeMeterRef.current?.()
     disposeMeterRef.current = null
+    disposeMixerRef.current?.()
+    disposeMixerRef.current = null
     if (streamRef.current) stopStream(streamRef.current)
     streamRef.current = null
     recorderRef.current = null
