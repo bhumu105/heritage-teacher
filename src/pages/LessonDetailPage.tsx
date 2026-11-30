@@ -5,7 +5,9 @@ import { ArrowLeft, ChevronRight, GraduationCap, Loader2, Pencil, RefreshCw, Spa
 import { AudioPlayer } from '@/components/AudioPlayer'
 import { DeleteConfirm } from '@/components/DeleteConfirm'
 import { PhraseList } from '@/components/PhraseList'
+import { useAuth } from '@/hooks/useAuth'
 import { useLessonAudio } from '@/hooks/useLessonAudio'
+import { useTeacher } from '@/hooks/useTeacher'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -34,6 +36,8 @@ type Status = 'loading' | 'ready' | 'not-found' | 'error'
 export function LessonDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { familyId } = useAuth()
+  const { teacher } = useTeacher(familyId)
 
   // The fetched lesson, tagged with the id it was fetched for, so a stale
   // result never shows while a newly opened lesson is still loading.
@@ -236,9 +240,7 @@ export function LessonDetailPage() {
         )}
       </header>
 
-      <Card className="p-4">
-        <AudioPlayer path={session?.raw_audio_uri ?? null} />
-      </Card>
+      <AudioPlayer path={session?.raw_audio_uri ?? null} speaker={teacher?.display_name} />
 
       {editing ? (
         <>

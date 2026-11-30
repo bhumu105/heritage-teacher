@@ -42,6 +42,18 @@ export function AppShell() {
         : pathname.startsWith(m) && !(m === '/lessons' && inLessonPractice)
     )
 
+  // Focus mode: practising a lesson or reviewing flashcards gets the whole
+  // screen. Those pages draw their own slim top bar with a close button.
+  if (inLessonPractice || pathname === '/practice/review') {
+    return (
+      <div className="min-h-svh">
+        <main className="mx-auto max-w-2xl px-4 py-4 sm:py-6">
+          <Outlet />
+        </main>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-svh pb-24 sm:pb-0">
       {IS_DEMO && (
@@ -96,7 +108,8 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      {/* Phone tab bar */}
+      {/* Phone tab bar: four equal tabs. Record keeps its colour so it's
+          still the easiest thing to find, without breaking the rhythm. */}
       <nav
         className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
         aria-label="Main"
@@ -104,32 +117,29 @@ export function AppShell() {
         <div className="mx-auto grid max-w-md grid-cols-4">
           {NAV.map(({ to, label, icon: Icon, match }) => {
             const active = isActive(match)
-            if (to === '/record') {
-              return (
-                <Link key={to} to={to} className="flex flex-col items-center gap-1 py-2">
-                  <span
-                    className={cn(
-                      '-mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-accent-foreground shadow-lg ring-4 ring-background transition-transform active:scale-95'
-                    )}
-                  >
-                    <Icon className="h-6 w-6" />
-                  </span>
-                  <span className={cn('text-xs font-medium', active ? 'text-accent' : 'text-muted-foreground')}>
-                    {label}
-                  </span>
-                </Link>
-              )
-            }
+            const record = to === '/record'
             return (
               <Link
                 key={to}
                 to={to}
+                aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex flex-col items-center gap-1 py-3 text-xs font-medium',
+                  'flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors',
                   active ? 'text-foreground' : 'text-muted-foreground'
                 )}
               >
-                <Icon className="h-5 w-5" />
+                <span
+                  className={cn(
+                    'flex h-8 w-14 items-center justify-center rounded-full transition-colors',
+                    record
+                      ? 'bg-accent text-accent-foreground'
+                      : active
+                        ? 'bg-muted text-foreground'
+                        : 'text-muted-foreground'
+                  )}
+                >
+                  <Icon className="h-5 w-5" />
+                </span>
                 {label}
               </Link>
             )

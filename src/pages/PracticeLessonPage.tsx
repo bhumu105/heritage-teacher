@@ -16,6 +16,7 @@ import {
   Square,
   Volume2,
 } from 'lucide-react'
+import { BottomBar, FocusBar } from '@/components/FocusChrome'
 import { LevelMeter } from '@/components/LevelMeter'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
@@ -298,7 +299,7 @@ function PhrasePractice({ lesson, study, audioUrl, audioLoading, hasAudio, teach
 
   if (finished) {
     return (
-      <div className="mx-auto max-w-xl space-y-6 py-6 text-center">
+      <div className="mx-auto max-w-xl animate-in fade-in zoom-in-95 space-y-6 py-12 text-center duration-300">
         <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-accent/15 text-accent">
           <PartyPopper className="h-10 w-10" />
         </span>
@@ -334,23 +335,20 @@ function PhrasePractice({ lesson, study, audioUrl, audioLoading, hasAudio, teach
   const recording = recorder.state === 'recording'
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <BackLink lesson={lesson} />
-        <span className="shrink-0 text-sm font-medium text-muted-foreground">
-          {index + 1} / {total}
-        </span>
-      </div>
+    <div className="space-y-6 pb-28">
+      <FocusBar
+        closeTo={`/lessons/${lesson.id}`}
+        closeLabel="Stop practising and go back to the lesson"
+        current={index + 1}
+        total={total}
+        title={lessonTitle(lesson)}
+      />
 
-      <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
-        <div
-          className="h-full rounded-full bg-accent transition-all"
-          style={{ width: `${((index + 1) / total) * 100}%` }}
-        />
-      </div>
-
-      {/* The phrase */}
-      <section className="space-y-4 rounded-3xl border border-border bg-card p-6 text-center shadow-sm sm:p-8">
+      {/* The phrase. Keyed so each new phrase slides in. */}
+      <section
+        key={index}
+        className="animate-in fade-in slide-in-from-right-4 space-y-4 rounded-3xl border border-border bg-card p-6 text-center shadow-sm duration-300 sm:p-10"
+      >
         {textVisible ? (
           <p className="font-heading text-3xl font-semibold leading-snug sm:text-4xl" lang={lesson.language_code}>
             {phrase.text}
@@ -359,28 +357,30 @@ function PhrasePractice({ lesson, study, audioUrl, audioLoading, hasAudio, teach
           <button
             type="button"
             onClick={() => setRevealed((r) => ({ ...r, text: true }))}
-            className="mx-auto block rounded-xl border border-dashed border-border px-5 py-4 text-muted-foreground hover:bg-muted"
+            className="mx-auto flex min-h-16 items-center rounded-2xl border border-dashed border-border px-5 text-muted-foreground transition-colors hover:bg-muted"
           >
             Listen first, then tap to see the words
           </button>
         )}
 
         {englishVisible ? (
-          <p className="text-lg italic text-muted-foreground">{phrase.translation}</p>
+          <p className="animate-in fade-in text-lg italic text-muted-foreground duration-200">
+            {phrase.translation}
+          </p>
         ) : (
           <button
             type="button"
             onClick={() => setRevealed((r) => ({ ...r, english: true }))}
-            className="text-sm font-medium text-accent underline-offset-4 hover:underline"
+            className="mx-auto flex min-h-11 items-center gap-2 rounded-full bg-accent/10 px-4 text-sm font-medium text-foreground transition-colors hover:bg-accent/20"
           >
-            What does it mean?
+            <Languages className="h-4 w-4 text-accent" /> Show the meaning
           </button>
         )}
 
         {words.length > 0 && textVisible && (
           <ul className="flex flex-wrap justify-center gap-2 pt-1">
             {words.map((w) => (
-              <li key={w.term} className="rounded-full bg-muted px-3 py-1 text-sm">
+              <li key={w.term} className="rounded-full bg-muted px-3 py-1.5 text-sm">
                 <span className="font-semibold">{w.term}</span>{' '}
                 <span className="text-muted-foreground">{w.meaning}</span>
               </li>
@@ -389,10 +389,11 @@ function PhrasePractice({ lesson, study, audioUrl, audioLoading, hasAudio, teach
         )}
       </section>
 
-      {/* Listen */}
-      <section className="flex flex-col items-center gap-4">
+      {/* Step 1: listen */}
+      <section className="space-y-4">
+        <StepLabel n={1}>Listen</StepLabel>
         {hasAudio ? (
-          <>
+          <div className="flex flex-col items-center gap-4">
             <button
               type="button"
               onClick={listen}
@@ -411,8 +412,8 @@ function PhrasePractice({ lesson, study, audioUrl, audioLoading, hasAudio, teach
                 <Volume2 className="h-9 w-9" />
               )}
             </button>
-            <p className="text-sm text-muted-foreground">
-              {teacherPlaying ? `${teacherName} is speaking…` : `Hear ${teacherName} say it`}
+            <p className="text-sm text-muted-foreground" aria-live="polite">
+              {teacherPlaying ? `${teacherName} is speaking…` : `Tap to hear ${teacherName}`}
             </p>
 
             <div className="flex flex-wrap items-center justify-center gap-2">
@@ -424,7 +425,7 @@ function PhrasePractice({ lesson, study, audioUrl, audioLoading, hasAudio, teach
                     onClick={() => setRate(s.rate)}
                     aria-pressed={rate === s.rate}
                     className={cn(
-                      'rounded-full px-3 py-1.5 text-sm font-medium transition-colors',
+                      'min-h-10 rounded-full px-4 text-sm font-medium transition-colors',
                       rate === s.rate ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
                     )}
                   >
@@ -436,37 +437,31 @@ function PhrasePractice({ lesson, study, audioUrl, audioLoading, hasAudio, teach
                 Repeat
               </ToggleChip>
             </div>
-          </>
+          </div>
         ) : (
-          <p className="rounded-xl bg-muted px-4 py-3 text-sm text-muted-foreground">
-            There's no recording attached to this lesson, so you can read and
-            say the phrases, but not hear them.
+          <p className="rounded-2xl bg-muted px-4 py-3 text-sm text-muted-foreground">
+            This lesson has no recording attached, so you can read and say the
+            phrases, but not hear them.
           </p>
         )}
 
         <div className="flex flex-wrap items-center justify-center gap-2">
           <ToggleChip
-            on={showText}
+            on={!showText}
             onClick={() => setShowText((v) => !v)}
             icon={showText ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
           >
-            {showText ? 'Words shown' : 'Listen only'}
+            Hide the words
           </ToggleChip>
           <ToggleChip on={showEnglish} onClick={() => setShowEnglish((v) => !v)} icon={<Languages className="h-4 w-4" />}>
-            {showEnglish ? 'English shown' : 'English hidden'}
+            Always show English
           </ToggleChip>
         </div>
       </section>
 
-      {/* Your turn */}
+      {/* Step 2: say it */}
       <section className="space-y-4 rounded-3xl border border-border bg-muted/40 p-5 sm:p-6">
-        <div className="text-center">
-          <h2 className="text-xl font-semibold">Your turn</h2>
-          <p className="text-sm text-muted-foreground">
-            Say it out loud, then compare. Your recordings stay on this device
-            and are never uploaded.
-          </p>
-        </div>
+        <StepLabel n={2}>Say it yourself</StepLabel>
 
         {recording && <LevelMeter level={recorder.level} active />}
         {recorder.error && (
@@ -480,7 +475,6 @@ function PhrasePractice({ lesson, study, audioUrl, audioLoading, hasAudio, teach
             size="lg"
             variant={recording ? 'destructive' : myTake ? 'outline' : 'default'}
             onClick={toggleRecording}
-            className="rounded-full"
           >
             {recording ? (
               <>
@@ -492,34 +486,57 @@ function PhrasePractice({ lesson, study, audioUrl, audioLoading, hasAudio, teach
               </>
             ) : (
               <>
-                <Mic /> Say it yourself
+                <Mic /> Record yourself
               </>
             )}
           </Button>
           {myTake && !recording && (
             <>
-              <Button size="lg" variant="outline" className="rounded-full" onClick={() => (playingMine ? stopMine() : playMine())}>
+              <Button size="lg" variant="outline" onClick={() => (playingMine ? stopMine() : playMine())}>
                 {playingMine ? <Square className="fill-current" /> : <Play />} You
               </Button>
               {audioUrl && (
-                <Button size="lg" className="rounded-full" onClick={compare}>
+                <Button size="lg" onClick={compare}>
                   <Play /> {teacherName}, then you
                 </Button>
               )}
             </>
           )}
         </div>
+        <p className="text-center text-xs text-muted-foreground">
+          Your practice recordings stay on this device and are never uploaded.
+        </p>
       </section>
 
-      <nav className="flex items-center justify-between gap-3 pb-4">
-        <Button size="lg" variant="ghost" onClick={() => go(-1)} disabled={index === 0}>
-          <ChevronLeft /> Back
-        </Button>
-        <Button size="lg" onClick={() => go(1)}>
-          {index === total - 1 ? 'Finish' : 'Next phrase'} <ChevronRight />
-        </Button>
-      </nav>
+      <BottomBar>
+        <nav className="flex items-center gap-3" aria-label="Phrases">
+          <Button
+            size="lg"
+            variant="outline"
+            onClick={() => go(-1)}
+            disabled={index === 0}
+            aria-label="Previous phrase"
+            className="w-14 shrink-0 px-0"
+          >
+            <ChevronLeft />
+          </Button>
+          <Button size="lg" onClick={() => go(1)} className="h-14 flex-1 text-lg">
+            {index === total - 1 ? 'Finish' : 'Next phrase'} <ChevronRight />
+          </Button>
+        </nav>
+      </BottomBar>
     </div>
+  )
+}
+
+function StepLabel({ n, children }: { n: number; children: ReactNode }) {
+  return (
+    <h2 className="flex items-center justify-center gap-2 font-sans text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground">
+        {n}
+      </span>
+      {children}
+    </h2>
   )
 }
 
@@ -540,7 +557,7 @@ function ToggleChip({
       onClick={onClick}
       aria-pressed={on}
       className={cn(
-        'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
+        'flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors',
         on ? 'border-accent/40 bg-accent/10 text-foreground' : 'border-border bg-card text-muted-foreground hover:text-foreground'
       )}
     >

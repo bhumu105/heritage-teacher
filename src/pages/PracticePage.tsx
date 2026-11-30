@@ -1,21 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   BookOpen,
-  CheckCircle2,
+  Check,
   ChevronRight,
   Cloud,
   CloudOff,
   Ear,
   Flame,
   GraduationCap,
-  Layers,
   Loader2,
   Play,
   Sparkles,
   Square,
-  X,
 } from 'lucide-react'
+import { BottomBar, FocusBar } from '@/components/FocusChrome'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/hooks/useAuth'
 import { loadLessonAudio, useClipPlayer, useLessonAudio } from '@/hooks/useLessonAudio'
@@ -24,6 +23,7 @@ import { useReviewState, type SyncStatus } from '@/hooks/useReviewState'
 import { usePersistentState } from '@/hooks/usePersistentState'
 import { useTeacher } from '@/hooks/useTeacher'
 import { lessonTitle } from '@/lib/format'
+import { reviewMinutes } from '@/lib/guide'
 import { fetchAudioPaths } from '@/lib/lessons'
 import {
   buildCards,
@@ -32,6 +32,7 @@ import {
   nextBox,
   pickSession,
   practisedToday,
+  recentDays,
   streak as streakDays,
   summarize,
   type Grade,
@@ -46,6 +47,12 @@ import { cn } from '@/lib/utils'
 type Mode = 'listen' | 'read'
 
 export function PracticePage() {
+  // /practice is the hub; /practice/review is a flashcard session in focus
+  // mode (AppShell hides the navigation there). Being a real URL means the
+  // browser's back button leaves the session, as people expect.
+  const { mode: routeMode } = useParams<{ mode?: string }>()
+  const inReview = routeMode === 'review'
+  const navigate = useNavigate()
   const { user, familyId } = useAuth()
   const userId = user?.id ?? null
   const { lessons, loading } = useLessons(familyId)
@@ -89,28 +96,63 @@ export function PracticePage() {
     [update]
   )
 
-  function startExtra() {
-    const shuffled = [...cards].sort(() => Math.random() - 0.5).slice(0, 10)
-    setSession(shuffled)
+  // Coming back from a session, "what's due" must be judged against the
+  // current time, not the time this page first opened.
+  const refreshNow = useCallback(() => setNow(Date.now()), [])
+  useEffect(() => {
+    window.addEventListener('popstate', refreshNow)
+    return () => window.removeEventListener('popstate', refreshNow)
+  }, [refreshNow])
+
+  function start(cardsToReview: ReviewCard[]) {
+    setSession(cardsToReview)
+    navigate('/practice/review')
   }
 
-  if (session) {
-    return (
-      <ReviewSession
-        key={session.map((c) => c.id).join('|')}
-        cards={session}
-        mode={mode}
-        audioPaths={audioPaths}
-        teacherName={teacherName}
-        progress={state.cards}
-        onGrade={onGrade}
-        onExit={() => {
-          setSession(null)
-          setNow(Date.now())
-        }}
-        streakAfter={doneToday ? streak : streak + 1}
-      />
-    )
+  function startExtra() {
+    start([...cards].sort(() => Math.random() - 0.5).slice(0, 10))
+  }
+
+  // Keep the frozen session in step with the URL. (Adjusting state during
+  // render is React's recommended alternative to an effect here.)
+  if (!inReview && session) {
+    // Left the session (finished, closed, or browser back).
+    setSession(null)
+  } else if (inReview && !session && !loading && todays.length > 0) {
+    // Arrived straight at /practice/review, e.g. from the Library's
+    // "Start review": begin today's session.
+    setSession(todays)
+  }
+
+  if (inReview) {
+    if (session) {
+      return (
+        <ReviewSession
+          key={session.map((c) => c.id).join('|')}
+          cards={session}
+          mode={mode}
+          audioPaths={audioPaths}
+          teacherName={teacherName}
+          progress={state.cards}
+          onGrade={onGrade}
+          onLeave={refreshNow}
+          onExit={() => {
+            refreshNow()
+            navigate('/practice')
+          }}
+          streakAfter={doneToday ? streak : streak + 1}
+        />
+      )
+    }
+    if (loading) {
+      return (
+        <p className="flex items-center justify-center gap-2 py-24 text-muted-foreground">
+          <Loader2 className="h-5 w-5 animate-spin" /> Getting your cards…
+        </p>
+      )
+    }
+    // Nothing due: the hub explains that better than an empty session.
+    return <Navigate to="/practice" replace />
   }
 
   return (
@@ -122,16 +164,6 @@ export function PracticePage() {
         </p>
         <SyncNote status={syncStatus} />
       </header>
-
-      <section className="grid grid-cols-3 gap-3">
-        <Stat
-          icon={<Flame className={cn('h-5 w-5', streak > 0 ? 'text-orange-500' : 'text-muted-foreground')} />}
-          value={streak}
-          label="day streak"
-        />
-        <Stat icon={<Layers className="h-5 w-5 text-accent" />} value={todays.length} label="to review" />
-        <Stat icon={<CheckCircle2 className="h-5 w-5 text-green-600" />} value={summary.learned} label={`of ${summary.total} learned`} />
-      </section>
 
       {loading && cards.length === 0 ? (
         <p className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
@@ -160,10 +192,10 @@ export function PracticePage() {
                 <p className="font-heading text-2xl font-semibold">Today's review</p>
                 <p className="opacity-85">
                   {todays.length} {todays.length === 1 ? 'card' : 'cards'} · about{' '}
-                  {Math.max(1, Math.round(todays.length * 0.4))} min
+                  {reviewMinutes(todays.length)} min
                 </p>
               </div>
-              <div className="flex rounded-full bg-white/10 p-1 text-sm" role="group" aria-label="Card style">
+              <div className="flex rounded-full bg-primary-foreground/10 p-1 text-sm" role="group" aria-label="Card style">
                 {(
                   [
                     { value: 'listen', label: 'Listen first', icon: Ear },
@@ -176,7 +208,7 @@ export function PracticePage() {
                     onClick={() => setMode(value)}
                     aria-pressed={mode === value}
                     className={cn(
-                      'flex flex-1 items-center justify-center gap-2 rounded-full px-3 py-2 font-medium transition-colors',
+                      'flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-3 font-medium transition-colors',
                       mode === value ? 'bg-primary-foreground text-primary' : 'opacity-80 hover:opacity-100'
                     )}
                   >
@@ -186,8 +218,8 @@ export function PracticePage() {
               </div>
               <Button
                 size="lg"
-                onClick={() => setSession(todays)}
-                className="w-full bg-accent text-accent-foreground hover:bg-accent/90"
+                onClick={() => start(todays)}
+                className="h-14 w-full bg-accent text-lg text-accent-foreground hover:bg-accent/90"
               >
                 Start review <ChevronRight />
               </Button>
@@ -209,6 +241,10 @@ export function PracticePage() {
             </div>
           )}
         </section>
+      )}
+
+      {cards.length > 0 && (
+        <WeekCard days={state.days} now={now} streak={streak} learned={summary.learned} total={summary.total} />
       )}
 
       {ready.length > 0 && (
@@ -269,15 +305,71 @@ function SyncNote({ status }: { status: SyncStatus }) {
   )
 }
 
-function Stat({ icon, value, label }: { icon: ReactNode; value: number; label: string }) {
+/**
+ * Streak and progress in one calm card: the last seven days as dots (so a
+ * streak is something you can see growing), and how much has stuck.
+ */
+function WeekCard({
+  days,
+  now,
+  streak,
+  learned,
+  total,
+}: {
+  days: string[]
+  now: number
+  streak: number
+  learned: number
+  total: number
+}) {
+  const week = recentDays(days, now)
+  const pct = total > 0 ? Math.round((learned / total) * 100) : 0
   return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <div className="flex items-center gap-2">
-        {icon}
-        <span className="font-heading text-2xl font-semibold">{value}</span>
+    <section className="space-y-5 rounded-2xl border border-border bg-card p-5" aria-label="Your progress">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="flex items-center gap-2">
+          <Flame className={cn('h-5 w-5 shrink-0', streak > 0 ? 'text-orange-500' : 'text-muted-foreground')} />
+          <span>
+            <strong className="font-heading text-xl font-semibold">
+              {streak > 0 ? `${streak}-day streak` : 'No streak yet'}
+            </strong>
+            <span className="block text-sm text-muted-foreground">
+              {streak > 0 ? 'Practise each day to keep it going.' : 'Review a few cards today to start one.'}
+            </span>
+          </span>
+        </p>
+        <ol className="flex justify-between gap-1.5 sm:gap-2" aria-label="Last seven days">
+          {week.map((d) => (
+            <li key={d.date} className="flex flex-col items-center gap-1.5">
+              <span
+                className={cn(
+                  'flex h-9 w-9 items-center justify-center rounded-full text-xs font-semibold',
+                  d.practised
+                    ? 'bg-accent text-accent-foreground'
+                    : 'bg-muted text-muted-foreground',
+                  d.today && 'ring-2 ring-accent ring-offset-2 ring-offset-card'
+                )}
+                aria-label={`${d.today ? 'Today' : d.date}: ${d.practised ? 'practised' : 'no practice'}`}
+              >
+                {d.practised ? <Check className="h-4 w-4" /> : d.label}
+              </span>
+            </li>
+          ))}
+        </ol>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground sm:text-sm">{label}</p>
-    </div>
+
+      <div>
+        <div className="mb-1.5 flex items-baseline justify-between gap-3 text-sm">
+          <span className="font-medium">Cards you know well</span>
+          <span className="tabular-nums text-muted-foreground">
+            {learned} of {total}
+          </span>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+          <div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -358,13 +450,15 @@ interface SessionProps {
   /** Live scheduling state, for the "next review" hints. */
   progress: ReviewState['cards']
   onGrade: (card: ReviewCard, g: Grade) => void
+  /** Called when the learner closes the session early (the X). */
+  onLeave: () => void
   onExit: () => void
   streakAfter: number
 }
 
 const MAX_REPEATS = 2
 
-function ReviewSession({ cards, mode, audioPaths, teacherName, progress, onGrade, onExit, streakAfter }: SessionProps) {
+function ReviewSession({ cards, mode, audioPaths, teacherName, progress, onGrade, onLeave, onExit, streakAfter }: SessionProps) {
   const [queue, setQueue] = useState(cards)
   const [position, setPosition] = useState(0)
   const [revealed, setRevealed] = useState(false)
@@ -438,7 +532,7 @@ function ReviewSession({ cards, mode, audioPaths, teacherName, progress, onGrade
   if (!card) {
     const reviewed = tally.again + tally.good + tally.easy
     return (
-      <div className="mx-auto max-w-xl space-y-6 py-6 text-center">
+      <div className="mx-auto max-w-xl animate-in fade-in zoom-in-95 space-y-6 py-12 text-center duration-300">
         <span className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-orange-500/15">
           <Flame className="h-10 w-10 text-orange-500" />
         </span>
@@ -450,15 +544,15 @@ function ReviewSession({ cards, mode, audioPaths, teacherName, progress, onGrade
           </p>
         </div>
         <div className="mx-auto grid max-w-sm grid-cols-3 gap-2 text-sm">
-          <div className="rounded-xl bg-muted p-3">
+          <div className="rounded-2xl bg-muted p-3">
             <p className="text-xl font-semibold">{tally.easy}</p>
             <p className="text-muted-foreground">easy</p>
           </div>
-          <div className="rounded-xl bg-muted p-3">
+          <div className="rounded-2xl bg-muted p-3">
             <p className="text-xl font-semibold">{tally.good}</p>
             <p className="text-muted-foreground">got it</p>
           </div>
-          <div className="rounded-xl bg-muted p-3">
+          <div className="rounded-2xl bg-muted p-3">
             <p className="text-xl font-semibold">{tally.again}</p>
             <p className="text-muted-foreground">again</p>
           </div>
@@ -474,23 +568,20 @@ function ReviewSession({ cards, mode, audioPaths, teacherName, progress, onGrade
   const easyBox = nextBox(progress[card.id]?.box ?? null, 'easy')
 
   return (
-    <div className="mx-auto max-w-xl space-y-6">
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon" onClick={onExit} aria-label="End review">
-          <X />
-        </Button>
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-muted" aria-hidden>
-          <div
-            className="h-full rounded-full bg-accent transition-all"
-            style={{ width: `${(position / queue.length) * 100}%` }}
-          />
-        </div>
-        <span className="text-sm font-medium text-muted-foreground">
-          {position + 1} / {queue.length}
-        </span>
-      </div>
+    <div className="space-y-6 pb-32">
+      <FocusBar
+        closeTo="/practice"
+        closeLabel="End review"
+        onClose={onLeave}
+        current={position + 1}
+        total={queue.length}
+      />
 
-      <section className="flex min-h-80 flex-col items-center justify-center gap-5 rounded-3xl border border-border bg-card p-6 text-center shadow-sm sm:p-8">
+      {/* Keyed so each new card slides in. */}
+      <section
+        key={position}
+        className="flex min-h-[min(62svh,34rem)] animate-in fade-in slide-in-from-right-4 flex-col items-center justify-center gap-5 rounded-3xl border border-border bg-card p-6 text-center shadow-sm duration-300 sm:p-10"
+      >
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {card.kind === 'word' ? 'Key word' : 'Phrase'} · {card.lessonTitle}
         </p>
@@ -507,7 +598,7 @@ function ReviewSession({ cards, mode, audioPaths, teacherName, progress, onGrade
             onClick={hear}
             disabled={!url}
             className={cn(
-              'flex items-center gap-2 rounded-full px-5 py-3 font-medium transition active:scale-95 disabled:opacity-50',
+              'flex min-h-12 items-center gap-2 rounded-full px-5 font-medium transition active:scale-95 disabled:opacity-50',
               playing ? 'bg-primary text-primary-foreground' : 'bg-accent/15 text-foreground hover:bg-accent/25'
             )}
           >
@@ -523,7 +614,7 @@ function ReviewSession({ cards, mode, audioPaths, teacherName, progress, onGrade
         )}
 
         {revealed && (
-          <div className="w-full space-y-2 border-t border-border pt-5">
+          <div className="w-full animate-in fade-in slide-in-from-bottom-2 space-y-2 border-t border-border pt-5 duration-200">
             <p className="text-xl">{card.back}</p>
             {card.context && (
               <p className="text-sm text-muted-foreground">
@@ -534,17 +625,22 @@ function ReviewSession({ cards, mode, audioPaths, teacherName, progress, onGrade
         )}
       </section>
 
-      {revealed ? (
-        <div className="grid grid-cols-3 gap-2">
-          <GradeButton onClick={() => answer('again')} label="Again" hint="1 · soon" tone="again" />
-          <GradeButton onClick={() => answer('good')} label="Got it" hint={`2 · ${intervalLabel(goodBox)}`} tone="good" />
-          <GradeButton onClick={() => answer('easy')} label="Easy" hint={`3 · ${intervalLabel(easyBox)}`} tone="easy" />
-        </div>
-      ) : (
-        <Button size="lg" className="h-14 w-full text-lg" onClick={() => setRevealed(true)}>
-          Show answer
-        </Button>
-      )}
+      <BottomBar>
+        {revealed ? (
+          <div className="space-y-2">
+            <p className="text-center text-sm text-muted-foreground">How well did you know it?</p>
+            <div className="grid grid-cols-3 gap-2">
+              <GradeButton onClick={() => answer('again')} label="Again" hint="soon" tone="again" />
+              <GradeButton onClick={() => answer('good')} label="Got it" hint={intervalLabel(goodBox)} tone="good" />
+              <GradeButton onClick={() => answer('easy')} label="Easy" hint={intervalLabel(easyBox)} tone="easy" />
+            </div>
+          </div>
+        ) : (
+          <Button size="lg" className="h-14 w-full text-lg" onClick={() => setRevealed(true)}>
+            Show answer
+          </Button>
+        )}
+      </BottomBar>
     </div>
   )
 }
@@ -565,14 +661,16 @@ function GradeButton({
       type="button"
       onClick={onClick}
       className={cn(
+        // One palette, three weights: the usual answer ("Got it") is the solid
+        // one, "Again" is quiet, "Easy" is tinted. No off-brand red/green/blue.
         'flex h-16 flex-col items-center justify-center rounded-2xl border font-semibold transition active:scale-95',
-        tone === 'again' && 'border-red-300 bg-red-50 text-red-800 hover:bg-red-100 dark:border-red-900 dark:bg-red-950 dark:text-red-200',
-        tone === 'good' && 'border-green-300 bg-green-50 text-green-800 hover:bg-green-100 dark:border-green-900 dark:bg-green-950 dark:text-green-200',
-        tone === 'easy' && 'border-sky-300 bg-sky-50 text-sky-800 hover:bg-sky-100 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200'
+        tone === 'again' && 'border-border bg-card text-foreground hover:bg-muted',
+        tone === 'good' && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90',
+        tone === 'easy' && 'border-accent/40 bg-accent/10 text-foreground hover:bg-accent/20'
       )}
     >
       {label}
-      <span className="text-xs font-normal opacity-75">{hint}</span>
+      <span className="text-xs font-normal opacity-80">{hint}</span>
     </button>
   )
 }

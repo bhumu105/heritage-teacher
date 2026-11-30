@@ -259,6 +259,33 @@ export function practisedToday(days: string[], now: number): boolean {
   return days.includes(localDate(now))
 }
 
+export interface DayMark {
+  date: string
+  /** One-letter weekday, e.g. "M". */
+  label: string
+  practised: boolean
+  today: boolean
+}
+
+/** The last `count` days ending today, oldest first, for the week strip. */
+export function recentDays(days: string[], now: number, count = 7): DayMark[] {
+  const set = new Set(days)
+  const marks: DayMark[] = []
+  for (let back = count - 1; back >= 0; back--) {
+    // Step by calendar day via noon, so DST changes can't skip or repeat one.
+    const d = new Date(startOfDay(now) + DAY_MS / 2)
+    d.setDate(d.getDate() - back)
+    const date = localDate(d.getTime())
+    marks.push({
+      date,
+      label: 'SMTWTFS'[d.getDay()],
+      practised: set.has(date),
+      today: back === 0,
+    })
+  }
+  return marks
+}
+
 // ----- Merging (for syncing between devices) -----
 
 /**

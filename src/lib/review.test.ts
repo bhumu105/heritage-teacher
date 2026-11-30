@@ -13,6 +13,7 @@ import {
   nextBox,
   parseReviewState,
   pickSession,
+  recentDays,
   sameState,
   saveReviewState,
   startOfDay,
@@ -256,5 +257,18 @@ describe('syncing between devices', () => {
     expect(Object.keys(parsed.cards)).toEqual(['ok'])
     expect(parsed.cards.ok.box).toBe(BOX_INTERVAL_DAYS.length - 1)
     expect(parsed.days).toEqual(['2026-11-29', '2026-11-30'])
+  })
+})
+
+describe('recentDays', () => {
+  it('returns the last seven days ending today, marking practised ones', () => {
+    const marks = recentDays([localDate(NOW), localDate(NOW - 2 * DAY)], NOW)
+    expect(marks).toHaveLength(7)
+    expect(marks[6]).toMatchObject({ date: localDate(NOW), today: true, practised: true })
+    expect(marks[5].practised).toBe(false)
+    expect(marks[4].practised).toBe(true)
+    expect(marks.filter((m) => m.today)).toHaveLength(1)
+    // 30 Nov 2026 is a Monday.
+    expect(marks.map((m) => m.label).join('')).toBe('TWTFSSM')
   })
 })

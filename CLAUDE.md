@@ -19,6 +19,15 @@ vault; that is no longer used for this project.)
 - Don't change RLS for consent work.
 - Learner practice recordings stay in the browser. They are never uploaded.
 
+## Design rules
+- One suggestion at a time: the Library leads with a single "next step" (`src/lib/guide.ts`), not a menu of equal options.
+- Focus mode: practising a lesson and reviewing flashcards hide the app navigation (`AppShell`) and use `FocusBar` + a pinned `BottomBar`, so the main action is always under the thumb.
+- Colour: text and buttons must meet WCAG AA (4.5:1). The accent is tuned for this in `src/index.css`; don't lighten it. Stay inside the palette (no ad-hoc red/green/blue).
+- Touch targets are at least 44px tall; the smallest text is 13px (`--text-xs`).
+- Buttons and chips are pills; cards are `rounded-2xl`, hero cards `rounded-3xl`.
+- Motion is short (200-300ms) and must respect "reduce motion" (handled globally in `index.css`).
+- Only one audio source plays at a time (`src/lib/audioBus.ts`).
+
 ## Local setup quirk (iCloud Desktop)
 The project lives on an iCloud-synced Desktop. iCloud offloads files, which makes
 `vite build` hang on "transforming…". Dependencies therefore live in

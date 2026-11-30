@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Loader2, PhoneCall, PhoneOff } from 'lucide-react'
+import { ChevronDown, Loader2, PhoneCall, PhoneOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isCallCaptureSupported, requestCallAudio } from '@/lib/audio'
 
@@ -59,23 +59,29 @@ export function CallAudioConnect({ teacherName, callStream, onChange }: CallAudi
     )
   }
 
+  // Collapsed by default: most recordings are in person, and this used to
+  // put a dense block of instructions above the one thing the page is for.
   return (
-    <div className="space-y-2 rounded-xl bg-muted/60 p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <p className="flex-1 text-sm">
-          <span className="font-medium">On a WhatsApp call with {teacherName}?</span>{' '}
-          Connect the call so their voice is recorded clearly.
-        </p>
-        <Button variant="outline" size="sm" onClick={connect} disabled={connecting}>
+    <details className="group rounded-2xl border border-border bg-card">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-2xl px-4 text-sm font-medium [&::-webkit-details-marker]:hidden">
+        <PhoneCall className="h-4 w-4 shrink-0 text-accent" />
+        <span className="flex-1">Is {teacherName} on a WhatsApp call? Record the call</span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+      </summary>
+      <div className="space-y-3 px-4 pb-4">
+        <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+          <li>Tap “Connect call audio”.</li>
+          <li>
+            Pick the WhatsApp Web tab (or your whole screen if you use the
+            WhatsApp app) and switch on “Share audio”.
+          </li>
+          <li>Wear headphones, so {teacherName}'s voice isn't picked up twice.</li>
+        </ol>
+        <Button variant="outline" onClick={connect} disabled={connecting}>
           {connecting ? <Loader2 className="animate-spin" /> : <PhoneCall />} Connect call audio
         </Button>
+        {error && <p className="text-sm text-red-600">{error}</p>}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Pick the WhatsApp Web tab (or your whole screen if you use the WhatsApp
-        app) and switch on "Share audio". Wear headphones so their voice isn't
-        picked up twice.
-      </p>
-      {error && <p className="text-sm text-red-600">{error}</p>}
-    </div>
+    </details>
   )
 }

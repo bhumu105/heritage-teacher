@@ -40,7 +40,7 @@ export default function App() {
             <Route path="/library" element={<LibraryPage />} />
             <Route path="/lessons/:id" element={<LessonDetailPage />} />
             <Route path="/lessons/:id/practice" element={<PracticeLessonPage />} />
-            <Route path="/practice" element={<PracticePage />} />
+            <Route path="/practice/:mode?" element={<PracticePage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
         </Routes>

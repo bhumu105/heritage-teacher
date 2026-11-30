@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { claimAudio, onAudioClaim } from '@/lib/audioBus'
 import { createSignedAudioUrl } from '@/lib/lessons'
 
 // Lesson audio is downloaded once per page load and played from a local blob
@@ -143,11 +144,15 @@ export function useClipPlayer(src: string | null) {
     setPlayingId(null)
   }, [halt])
 
+  // Stop when another player (e.g. the full-lesson player) starts.
+  useEffect(() => onAudioClaim(tokenRef, stop), [stop])
+
   const play = useCallback(
     async ({ id = 'clip', start = null, end = null, rate = 1, loop = false }: PlayOptions = {}) => {
       const el = audioRef.current
       if (!el || !src) return
       halt()
+      claimAudio(tokenRef)
       const token = tokenRef.current
       const from = start != null ? Math.max(0, start - LEAD_IN) : 0
       const until = end != null ? end + TAIL : null

@@ -51,17 +51,8 @@ export function LibraryGrid({ lessons, loading, error }: Props) {
     )
   }
 
-  if (lessons.length === 0) {
-    return (
-      <div className="rounded-2xl border border-dashed border-border p-10 text-center">
-        <p className="font-heading text-xl font-semibold">No lessons yet</p>
-        <p className="mx-auto mt-2 max-w-sm text-muted-foreground">
-          Your first recording will show up here with a written transcript and
-          an English translation.
-        </p>
-      </div>
-    )
-  }
+  // With no lessons the next-step card above already says what to do.
+  if (lessons.length === 0) return null
 
   return (
     <div className="space-y-4">
