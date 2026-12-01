@@ -16,7 +16,8 @@ vault; that is no longer used for this project.)
 ## Hard rules
 - No voice cloning, and no AI-generated speech of any teacher. The app archives the real voice only.
 - The paper-signed consent attestation is honor-system. It records a claim that a signed form exists, not evidence. Never describe it as stored consent proof.
-- Don't change RLS for consent work.
+- Don't change the RLS on `consent_records`. The consent history (`consent_events`) is written only by the database trigger and the `erase-recordings` function; never give clients write access to it.
+- Deleting means deleting: lesson, teacher and family deletion go through `erase-recordings`, which removes the audio from Storage. Never keep a "compliance copy" of a deleted recording. See `docs/CONSENT.md`.
 - Learner practice recordings stay in the browser. They are never uploaded.
 
 ## Design rules

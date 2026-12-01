@@ -260,18 +260,39 @@ function seed(): Db {
     teachers: [
       { id: TEACHER_ID, family_id: FAMILY_ID, display_name: 'Baka Ana', native_language: 'hr', created_at: daysAgo(30) },
     ],
-    consent_records: (['record', 'archive'] as const).map((scope, i) => ({
-      id: `00000000-0000-4000-8000-0000000000c${i}`,
-      teacher_id: TEACHER_ID,
-      scope,
-      granted_at: daysAgo(30),
-      granted_via: 'app-checkbox',
-      evidence_uri: null,
-      revoked_at: null,
-    })),
+    consent_records: [
+      {
+        id: '00000000-0000-4000-8000-0000000000c0',
+        teacher_id: TEACHER_ID,
+        scope: 'record',
+        granted_at: daysAgo(30),
+        granted_via: 'paper-signed',
+        evidence_uri: null,
+        revoked_at: null,
+      },
+    ],
+    consent_events: [
+      consentEvent('granted', { scope: 'record', granted_via: 'paper-signed', created_at: daysAgo(30) }),
+    ],
     recording_sessions: sessions,
     lessons,
     family_invites: [],
+  }
+}
+
+/** A consent-history row, as the database trigger / erase function would write it. */
+function consentEvent(kind: 'granted' | 'withdrawn' | 'erased', extra: Row = {}): Row {
+  return {
+    id: crypto.randomUUID(),
+    family_id: FAMILY_ID,
+    teacher_id: TEACHER_ID,
+    kind,
+    scope: null,
+    granted_via: null,
+    actor: DEMO_USER_ID,
+    details: null,
+    created_at: new Date().toISOString(),
+    ...extra,
   }
 }
 
@@ -413,6 +434,13 @@ class Query implements PromiseLike<Result> {
       const incoming = Array.isArray(this.payload) ? this.payload : [this.payload ?? {}]
       out = incoming.map((r) => ({ ...defaultsFor(this.table), ...r }))
       rows.push(...out)
+      if (this.table === 'consent_records') {
+        for (const r of out) {
+          ;(this.db.consent_events ??= []).push(
+            consentEvent('granted', { scope: r.scope, granted_via: r.granted_via })
+          )
+        }
+      }
       if (!this.returning) return { data: null, error: null }
     } else if (this.op === 'upsert') {
       const key = this.table === 'review_state' ? 'user_id' : 'id'
@@ -427,7 +455,15 @@ class Query implements PromiseLike<Result> {
       if (!this.returning) return { data: null, error: null }
     } else if (this.op === 'update') {
       out = rows.filter(matches)
-      for (const r of out) Object.assign(r, this.payload)
+      for (const r of out) {
+        const wasActive = r.revoked_at == null
+        Object.assign(r, this.payload)
+        if (this.table === 'consent_records' && wasActive && r.revoked_at != null) {
+          ;(this.db.consent_events ??= []).push(
+            consentEvent('withdrawn', { scope: r.scope, granted_via: r.granted_via })
+          )
+        }
+      }
       if (!this.returning) return { data: null, error: null }
     } else if (this.op === 'delete') {
       out = rows.filter(matches)
@@ -550,6 +586,31 @@ export function createDemoClient() {
             },
             error: null,
           }
+        }
+        if (name === 'erase-recordings') {
+          await sleep(900)
+          const doomed = body.teacher_id
+            ? db.recording_sessions.filter((x) => x.teacher_id === body.teacher_id)
+            : db.recording_sessions.filter(
+                (x) => x.id === db.lessons.find((l) => l.id === body.lesson_id)?.session_id
+              )
+          const ids = new Set(doomed.map((x) => x.id))
+          const files = doomed.filter((x) => x.raw_audio_uri).length
+          db.lessons = db.lessons.filter((l) => !ids.has(l.session_id))
+          db.recording_sessions = db.recording_sessions.filter((x) => !ids.has(x.id))
+          if (body.teacher_id) {
+            for (const c of db.consent_records) {
+              if (c.teacher_id === body.teacher_id && c.revoked_at == null) {
+                c.revoked_at = new Date().toISOString()
+                db.consent_events.push(
+                  consentEvent('withdrawn', { scope: c.scope, granted_via: c.granted_via })
+                )
+              }
+            }
+          }
+          const details = { what: body.teacher_id ? 'all' : 'lesson', sessions: ids.size, files }
+          db.consent_events.push(consentEvent('erased', { details }))
+          return { data: { erased: details.what, sessions: ids.size, files }, error: null }
         }
         const lesson = db.lessons.find((l) => l.id === body.lesson_id)
         if (!lesson) return { data: null, error: { message: 'lesson not found' } }

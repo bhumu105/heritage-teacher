@@ -46,6 +46,23 @@ export interface ConsentRecord {
   revoked_at: string | null
 }
 
+export type ConsentEventKind = 'granted' | 'withdrawn' | 'erased'
+
+/** One line of the read-only consent history (see migration 0007). */
+export interface ConsentEvent {
+  id: UUID
+  family_id: UUID
+  teacher_id: UUID
+  kind: ConsentEventKind
+  scope: ConsentScope | null
+  granted_via: ConsentSource | null
+  /** Who did it; null for entries from before the history existed. */
+  actor: UUID | null
+  /** For 'erased': { what: 'all' | 'lesson', sessions, files }. */
+  details: { what?: 'all' | 'lesson'; sessions?: number; files?: number } | null
+  created_at: string
+}
+
 export interface RecordingSession {
   id: UUID
   family_id: UUID
@@ -166,6 +183,7 @@ export type Database = {
       >
       family_invites: Table<FamilyInvite>
       review_state: Table<ReviewStateRow>
+      consent_events: Table<ConsentEvent>
     }
     Views: { [_ in never]: never }
     Functions: {

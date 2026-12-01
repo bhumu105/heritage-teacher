@@ -24,10 +24,10 @@ import { languageLabel } from '@/lib/languages'
 import {
   ensureCulturalNote,
   fetchLessonWithSession,
-  softDeleteLesson,
   updateLesson,
 } from '@/lib/lessons'
 import { buildStudy } from '@/lib/buildStudy'
+import { eraseLesson } from '@/lib/consents'
 import { lessonStudy } from '@/lib/study'
 import type { Lesson, RecordingSession } from '@/lib/types'
 
@@ -161,7 +161,7 @@ export function LessonDetailPage() {
 
   async function handleDelete(): Promise<string | null> {
     if (!lesson) return 'No lesson'
-    const err = await softDeleteLesson(lesson.id)
+    const err = await eraseLesson(lesson.id)
     if (err) return err
     navigate('/library', { replace: true })
     return null
@@ -403,7 +403,7 @@ export function LessonDetailPage() {
               </Button>
             }
             title="Delete this lesson?"
-            description="The transcript and translation disappear from the library. The audio itself is kept encrypted as a compliance record and cannot be played back again. This action is permanent."
+            description="This permanently deletes the recording, the written words, the translation and the practice cards for this lesson. Nothing is kept, and it cannot be undone."
             onConfirm={handleDelete}
           />
         </div>

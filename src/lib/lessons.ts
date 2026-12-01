@@ -57,15 +57,6 @@ export async function updateLesson(
   return error?.message ?? null
 }
 
-/** Soft-delete: sets deleted_at. The audio file remains in Storage as the compliance artifact. */
-export async function softDeleteLesson(id: UUID): Promise<string | null> {
-  const { error } = await supabase
-    .from('lessons')
-    .update({ deleted_at: new Date().toISOString() })
-    .eq('id', id)
-  return error?.message ?? null
-}
-
 /**
  * Lazily populate the cultural_note for a lesson that was recorded before
  * extract-note was wired in. No-op if the lesson already has one.

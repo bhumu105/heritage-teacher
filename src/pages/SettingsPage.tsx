@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { format, formatDistanceToNowStrict } from 'date-fns'
+import { formatDistanceToNowStrict } from 'date-fns'
 import { Copy, LogOut, Plus, Save, Trash2, UserMinus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -10,9 +10,9 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ConsentPanel } from '@/components/ConsentPanel'
 import { DeleteConfirm } from '@/components/DeleteConfirm'
 import { useAuth } from '@/hooks/useAuth'
 import { useTeacher } from '@/hooks/useTeacher'
@@ -21,51 +21,9 @@ import {
   inviteUrl,
   listOpenInvites,
 } from '@/lib/invites'
-import { listActiveConsents } from '@/lib/consents'
-import { languageLabel } from '@/lib/languages'
 import { listFamilyMembers, removeFamilyMember } from '@/lib/members'
-import {
-  deleteFamily,
-  fetchFamily,
-  grantConsent,
-  renameFamily,
-  revokeConsent,
-} from '@/lib/settings'
-import type {
-  ConsentRecord,
-  ConsentScope,
-  FamilyInvite,
-  FamilyMember,
-} from '@/lib/types'
-
-const GRANTED_VIA_LABEL: Record<ConsentRecord['granted_via'], string> = {
-  'paper-signed': 'Paper form on file',
-  'verbal-clip': 'Verbal clip',
-  'app-checkbox': 'In-app checkbox',
-}
-
-const SCOPES: { key: ConsentScope; label: string; help: string }[] = [
-  {
-    key: 'record',
-    label: 'Record',
-    help: 'Capture new lessons. Revoking stops future recordings (existing ones stay).',
-  },
-  {
-    key: 'archive',
-    label: 'Archive',
-    help: "Keep recordings in the family's private library. Revoking hides them from the app.",
-  },
-  {
-    key: 'train',
-    label: 'Train',
-    help: "Allow AI models to learn this teacher's teaching style. Not used in v0 — keep off until you need it.",
-  },
-  {
-    key: 'voice',
-    label: 'Voice',
-    help: "Allow AI to synthesise speech in this teacher's voice. Not used in v0 — requires paper sign-off.",
-  },
-]
+import { deleteFamily, fetchFamily, renameFamily } from '@/lib/settings'
+import type { FamilyInvite, FamilyMember } from '@/lib/types'
 
 export function SettingsPage() {
   const { user, familyId, signOut } = useAuth()
@@ -81,8 +39,6 @@ export function SettingsPage() {
   const [familyNameDraft, setFamilyNameDraft] = useState<string>('')
   const [savingFamily, setSavingFamily] = useState(false)
   const [familyMsg, setFamilyMsg] = useState<string | null>(null)
-  const [togglingScope, setTogglingScope] = useState<ConsentScope | null>(null)
-  const [scopeError, setScopeError] = useState<string | null>(null)
 
   const [familyOwnerId, setFamilyOwnerId] = useState<string | null>(null)
   const isOwner = !!user?.id && user.id === familyOwnerId
@@ -96,10 +52,6 @@ export function SettingsPage() {
   const [removingUserId, setRemovingUserId] = useState<string | null>(null)
   const [memberMsg, setMemberMsg] = useState<string | null>(null)
 
-  const [consentByScope, setConsentByScope] = useState<
-    Partial<Record<ConsentScope, ConsentRecord>>
-  >({})
-
   const refreshInvites = useCallback(async () => {
     if (!familyId) return
     const rows = await listOpenInvites(familyId)
@@ -111,10 +63,6 @@ export function SettingsPage() {
     const rows = await listFamilyMembers(familyId)
     setMembers(rows)
   }, [familyId])
-
-  const refreshConsents = useCallback(async () => {
-    setConsentByScope(teacher ? latestByScope(await listActiveConsents(teacher.id)) : {})
-  }, [teacher])
 
   useEffect(() => {
     let active = true
@@ -141,14 +89,6 @@ export function SettingsPage() {
     }
   }, [familyId])
 
-  useEffect(() => {
-    if (!teacher) return
-    let active = true
-    listActiveConsents(teacher.id).then((rows) => active && setConsentByScope(latestByScope(rows)))
-    return () => {
-      active = false
-    }
-  }, [teacher])
 
   async function handleSignOut() {
     await signOut()
@@ -170,19 +110,6 @@ export function SettingsPage() {
     setFamilyName(trimmed)
     setFamilyMsg('Saved.')
     setSavingFamily(false)
-  }
-
-  async function toggleScope(scope: ConsentScope, next: boolean) {
-    if (!teacher || togglingScope) return
-    setTogglingScope(scope)
-    setScopeError(null)
-    const err = next
-      ? await grantConsent(teacher.id, scope)
-      : await revokeConsent(teacher.id, scope)
-    if (err) setScopeError(err)
-    await refreshTeacher()
-    await refreshConsents()
-    setTogglingScope(null)
   }
 
   async function copyInviteLink(code: string) {
@@ -376,80 +303,15 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* Teacher + consents */}
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            {teacher?.display_name ?? (loadingTeacher ? 'Loading teacher…' : 'No teacher')}
-          </CardTitle>
-          <CardDescription>
-            Teaches {teacher ? languageLabel(teacher.native_language) : '—'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div
-            className={`rounded-md border p-3 text-sm ${
-              activeScopes.has('record')
-                ? 'border-green-200 bg-green-50 text-green-800 dark:border-green-900 dark:bg-green-950 dark:text-green-200'
-                : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200'
-            }`}
-          >
-            {activeScopes.has('record')
-              ? `Recording is allowed for ${teacher?.display_name ?? 'this teacher'}.`
-              : `Recording is blocked — no active "record" consent on file for ${
-                  teacher?.display_name ?? 'this teacher'
-                }.`}
-          </div>
-          <p className="text-sm font-medium">Consent scopes</p>
-          <div className="space-y-3">
-            {SCOPES.map(({ key, label, help }) => {
-              const active = activeScopes.has(key)
-              const pending = togglingScope === key
-              const row = consentByScope[key]
-              return (
-                <label
-                  key={key}
-                  className="flex items-start gap-3 rounded-md border border-border p-3"
-                >
-                  <Checkbox
-                    checked={active}
-                    disabled={!teacher || pending}
-                    onCheckedChange={(v) => toggleScope(key, v === true)}
-                    className="mt-0.5"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">
-                      {label}
-                      <span
-                        className={`ml-2 rounded px-1.5 py-0.5 text-xs ${
-                          active
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-muted text-muted-foreground'
-                        }`}
-                      >
-                        {active ? 'Signed' : 'Pending'}
-                      </span>
-                      {pending && (
-                        <span className="ml-2 text-xs text-muted-foreground">
-                          updating…
-                        </span>
-                      )}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{help}</p>
-                    {active && row && (
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {GRANTED_VIA_LABEL[row.granted_via]} ·{' '}
-                        {format(new Date(row.granted_at), 'MMM d, yyyy')}
-                      </p>
-                    )}
-                  </div>
-                </label>
-              )
-            })}
-          </div>
-          {scopeError && <p className="text-sm text-red-600">{scopeError}</p>}
-        </CardContent>
-      </Card>
+      {/* Teacher's consent: status, withdrawal, deletion, history */}
+      <ConsentPanel
+        teacher={teacher}
+        loading={loadingTeacher}
+        canRecord={activeScopes.has('record')}
+        isOwner={isOwner}
+        viewerId={user?.id ?? null}
+        onChanged={refreshTeacher}
+      />
 
       {/* Family */}
       <Card>
@@ -503,9 +365,9 @@ export function SettingsPage() {
         <CardHeader>
           <CardTitle className="text-red-700">Danger zone</CardTitle>
           <CardDescription>
-            Permanently delete this family and every recording, transcript, and
-            consent record with it. Audio files stay encrypted in storage as the
-            consent-clip record, but are orphaned and unreachable from the app.
+            Permanently delete this family and everything in it: every
+            recording and its audio, every transcript and translation, and the
+            consent history. Nothing is kept.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -524,16 +386,4 @@ export function SettingsPage() {
       </Card>
     </div>
   )
-}
-
-/**
- * listActiveConsents orders newest-first; keep the freshest row per scope
- * when historical duplicates exist.
- */
-function latestByScope(rows: ConsentRecord[]): Partial<Record<ConsentScope, ConsentRecord>> {
-  const byScope: Partial<Record<ConsentScope, ConsentRecord>> = {}
-  for (const row of rows) {
-    if (!byScope[row.scope]) byScope[row.scope] = row
-  }
-  return byScope
 }

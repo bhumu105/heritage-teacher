@@ -17,11 +17,24 @@ export function adminClient() {
   })
 }
 
-function callerClient(req: Request) {
+/**
+ * A client that acts as the signed-in caller, so RLS applies and database
+ * triggers see who they are (auth.uid()).
+ */
+export function callerClient(req: Request) {
   return createClient(SUPABASE_URL, ANON_KEY, {
     auth: { persistSession: false },
     global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
   })
+}
+
+/** The signed-in caller's user id, or null if the request isn't signed in. */
+export async function callerId(req: Request): Promise<string | null> {
+  const header = req.headers.get('Authorization')
+  if (!header) return null
+  const token = header.replace(/^Bearer\s+/i, '')
+  const { data, error } = await callerClient(req).auth.getUser(token)
+  return error ? null : data.user?.id ?? null
 }
 
 /**
@@ -30,7 +43,7 @@ function callerClient(req: Request) {
  */
 export async function callerCanSee(
   req: Request,
-  table: 'lessons' | 'recording_sessions',
+  table: 'lessons' | 'recording_sessions' | 'teachers',
   id: string
 ): Promise<boolean> {
   if (!req.headers.get('Authorization')) return false

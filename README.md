@@ -11,7 +11,7 @@ Sibling project to [Bridge](../Bridge%20%3A%20Linkup/). Family-only, no voice cl
 - **Phrase by phrase**: each lesson is split into short phrases with English meanings and key words. Tap a phrase to hear just that part of the recording.
 - **Practise a lesson**: one phrase at a time. Hear it (slow / 0.8× / normal, repeat), hide the words to train your ear, record yourself and compare with the teacher. Practice recordings never leave the device.
 - **Flashcards**: phrases and key words become spaced-repetition cards (Again / Got it / Easy), with a daily streak. Progress is saved on the device straight away and synced to the learner's account, so it follows them between phone and laptop (reviews on two devices are merged, never lost).
-- **Family**: invite links, members, consent status.
+- **Family**: invite links, members, and the teacher's consent: withdraw it, permanently delete one lesson or all recordings, and a read-only history of every change. See [docs/CONSENT.md](docs/CONSENT.md).
 - **Demo**: `/demo` runs the whole app on sample data with no sign-in.
 
 ## Stack
@@ -52,10 +52,12 @@ Migrations are applied by hand, never with `supabase db push`. Apply the migrati
 ```bash
 supabase db query --linked -f supabase/migrations/0005_lesson_study.sql   # also reloads the schema cache
 supabase db query --linked -f supabase/migrations/0006_review_state.sql
+supabase db query --linked -f supabase/migrations/0007_consent_events.sql
 supabase functions deploy transcribe
 supabase functions deploy translate
 supabase functions deploy extract-note
 supabase functions deploy study
+supabase functions deploy erase-recordings
 ```
 
 Every function checks that the caller is a member of the lesson's family before spending API credit.
@@ -70,7 +72,7 @@ src/
   hooks/       useRecording, useLessons, useTeacher, useLessonAudio (clip player), useReviewState (synced flashcard progress), usePersistentState
 supabase/
   migrations/  SQL migrations (schema + Row Level Security)
-  functions/   transcribe, translate, extract-note, study (+ _shared helpers)
+  functions/   transcribe, translate, extract-note, study, erase-recordings (+ _shared helpers)
 ```
 
 ## Cost ledger
@@ -82,6 +84,6 @@ Tracked in [docs/COST.md](docs/COST.md). Target v0 spend is under $50.
 Non-negotiable. Before recording anyone:
 1. Paper form signed by the teacher (template in `public/consent-form-template.md`).
 2. Verbal consent clip at the start of every recording.
-3. One-click delete in the app, always available.
+3. Consent can be withdrawn at any time, and deleting a recording really deletes it (audio included).
 
 No voice cloning or AI-generated speech of any teacher is produced.
