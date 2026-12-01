@@ -6,7 +6,9 @@ is still undecided. Written so it can be handed to a family or an adviser.
 ## What is collected
 
 - **Audio**: each lesson, plus a short spoken consent clip at the start of
-  every recording session.
+  every recording session. A lesson is either recorded in the app or made from
+  a sound file the family already had (a voice note, a voice memo). Added
+  files are stored as they are, with no re-encoding.
 - **Text made from the audio**: the transcript, an English translation, an
   optional one-sentence story note, and practice material (phrases and key
   words).
@@ -36,6 +38,21 @@ rule of the project.
    session. That clip is stored with the session.
 3. Without an active consent, the Record page will not start and the server
    refuses to transcribe.
+
+### Recordings the family already had
+
+A family member can add existing sound files ("Add recordings you have" on the
+Record page). The same two steps apply, with one difference in step 2:
+
+- The teacher says yes out loud to adding them: "…I agree that these
+  recordings of my voice can be added to my family's lessons." They can say it
+  into the app, or send it as a voice note that the family member adds.
+- One spoken yes covers the files added in that sitting. A copy of the clip is
+  stored with each lesson made from them, so every lesson still has its own.
+- The server rule is unchanged: no spoken consent clip, no transcription.
+
+Like the paper form, the clip is not verified. The app stores it; it does not
+check whose voice it is or what was said.
 
 ## Withdrawing consent
 
@@ -85,3 +102,9 @@ it. Nobody can edit or delete it through the app; the database writes it.
 - **If the owner refuses.** Only the family owner can delete everything. If a
   teacher wants everything gone and the owner won't do it, there is no path in
   the app; the person running the service would have to do it by hand.
+- **Recordings of someone who can't say yes.** Old recordings can only be
+  added after the teacher says yes out loud. There is no path for a teacher
+  who has died or can no longer agree. That is on purpose for now; whether a
+  family may add such recordings, and on whose say-so, needs deciding.
+- **Other voices.** A voice note or a recorded call can include people other
+  than the teacher. Nobody is asked for their agreement except the teacher.

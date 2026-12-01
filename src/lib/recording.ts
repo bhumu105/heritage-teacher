@@ -1,3 +1,5 @@
+import { buildStudy } from '@/lib/buildStudy'
+import { describeTranscribeError } from '@/lib/pipelineErrors'
 import { supabase } from '@/lib/supabase'
 import type { Lesson, RecordingSession, UUID } from '@/lib/types'
 
@@ -57,7 +59,8 @@ export async function attachConsentClip(
 export async function attachLessonAudio(
   sessionId: UUID,
   path: string,
-  durationSeconds: number
+  /** Null when the length isn't known (some added files don't say). */
+  durationSeconds: number | null
 ): Promise<string | null> {
   const { error } = await supabase
     .from('recording_sessions')
@@ -148,4 +151,97 @@ export async function fetchLesson(lessonId: UUID): Promise<Lesson | null> {
     return null
   }
   return data
+}
+
+/** The stages a recording goes through to become a lesson, in order. */
+export type PipelineStep = 'uploading' | 'transcribing' | 'translating' | 'preparing'
+
+export const PIPELINE_STEPS: { key: PipelineStep; label: string }[] = [
+  { key: 'uploading', label: 'Saving the recording' },
+  { key: 'transcribing', label: 'Writing down what was said' },
+  { key: 'translating', label: 'Translating to English' },
+  { key: 'preparing', label: 'Making practice phrases' },
+]
+
+export interface LessonAudioInput {
+  familyId: UUID
+  /** A session that already has its spoken-consent clip attached. */
+  sessionId: UUID
+  blob: Blob
+  extension: string
+  durationSeconds: number | null
+}
+
+export interface LessonAudioResult {
+  lessonId: UUID | null
+  transcript: string | null
+  translation: string | null
+  /** Set when no lesson could be made. */
+  error: string | null
+  /** The lesson was saved, but translating it failed. */
+  translationError: string | null
+  /** Practice phrases weren't made; the lesson page can make them later. */
+  studySkipped: boolean
+}
+
+/**
+ * Turns one piece of audio into a lesson: save it, write down what was said,
+ * translate it, and make practice phrases. Used for a lesson recorded just
+ * now and for a recording the family already had. `onProgress` fires as each
+ * stage starts, with whatever text exists so far.
+ */
+export async function processLessonAudio(
+  input: LessonAudioInput,
+  onProgress: (
+    step: PipelineStep,
+    soFar: { lessonId?: UUID; transcript?: string; translation?: string }
+  ) => void = () => {}
+): Promise<LessonAudioResult> {
+  const result: LessonAudioResult = {
+    lessonId: null,
+    transcript: null,
+    translation: null,
+    error: null,
+    translationError: null,
+    studySkipped: false,
+  }
+
+  // 1. Save the audio.
+  onProgress('uploading', {})
+  const { path, error: upErr } = await uploadToRecordings(
+    input.familyId,
+    input.sessionId,
+    'audio',
+    input.extension,
+    input.blob
+  )
+  if (upErr) return { ...result, error: `Saving the recording failed: ${upErr}` }
+  const attachErr = await attachLessonAudio(input.sessionId, path, input.durationSeconds)
+  if (attachErr) return { ...result, error: `Saving the recording failed: ${attachErr}` }
+
+  // 2. Write down what was said (server-side Whisper). This creates the lesson.
+  onProgress('transcribing', {})
+  const { lessonId, transcript, error: txErr } = await invokeTranscribe(input.sessionId)
+  if (txErr || !lessonId) return { ...result, error: describeTranscribeError(txErr) }
+  result.lessonId = lessonId
+  result.transcript = transcript ?? ''
+
+  // 3. Translate (server-side Claude). The transcript still counts as a
+  //    successful capture if this fails.
+  onProgress('translating', { lessonId, transcript: result.transcript })
+  const { translation, error: trErr } = await invokeTranslate(lessonId)
+  if (trErr) result.translationError = trErr
+  else result.translation = translation ?? ''
+
+  // 4. Study material for practice + flashcards. Optional: if it fails, the
+  //    lesson page offers a "Prepare practice" button instead.
+  onProgress('preparing', {
+    lessonId,
+    transcript: result.transcript,
+    ...(result.translation != null ? { translation: result.translation } : {}),
+  })
+  const { error: studyErr } = await buildStudy(lessonId)
+  if (studyErr) result.studySkipped = true
+
+  return result
 }

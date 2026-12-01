@@ -18,6 +18,8 @@ vault; that is no longer used for this project.)
 - The paper-signed consent attestation is honor-system. It records a claim that a signed form exists, not evidence. Never describe it as stored consent proof.
 - Don't change the RLS on `consent_records`. The consent history (`consent_events`) is written only by the database trigger and the `erase-recordings` function; never give clients write access to it.
 - Deleting means deleting: lesson, teacher and family deletion go through `erase-recordings`, which removes the audio from Storage. Never keep a "compliance copy" of a deleted recording. See `docs/CONSENT.md`.
+- Every recording needs the teacher's spoken yes: `transcribe` refuses a session with no consent clip. Recordings the family already had (`/record/upload`) keep that rule, with the yes said live or sent as a voice note. Don't add a way in that skips it.
+- Added sound files are stored as they are. Don't re-encode or "clean up" the teacher's voice.
 - Learner practice recordings stay in the browser. They are never uploaded.
 - Correcting a lesson must not throw away its practice material. Wording fixes go through `src/lib/studyEdit.ts`, which keeps phrase timings and each flashcard's identity (`key`), so nobody's review progress is lost. Only a full-text rewrite rebuilds the phrases, and the screen warns first.
 

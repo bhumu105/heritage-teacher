@@ -4,6 +4,7 @@ import { AppShell } from '@/components/AppShell'
 import { RequireAuth } from '@/components/RequireAuth'
 import { LoginPage } from '@/pages/LoginPage'
 import { OnboardingPage } from '@/pages/OnboardingPage'
+import { AddRecordingsPage } from '@/pages/AddRecordingsPage'
 import { RecordPage } from '@/pages/RecordPage'
 import { LibraryPage } from '@/pages/LibraryPage'
 import { LessonDetailPage } from '@/pages/LessonDetailPage'
@@ -37,6 +38,7 @@ export default function App() {
             }
           >
             <Route path="/record" element={<RecordPage />} />
+            <Route path="/record/upload" element={<AddRecordingsPage />} />
             <Route path="/library" element={<LibraryPage />} />
             <Route path="/lessons/:id" element={<LessonDetailPage />} />
             <Route path="/lessons/:id/practice" element={<PracticeLessonPage />} />

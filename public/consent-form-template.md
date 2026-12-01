@@ -20,6 +20,7 @@ I, **_______________________________**, agree to be audio-recorded when teaching
 6. **I can change my mind at any time.** If I withdraw this agreement, a family member does it in the app (Family, then my consent) and no new recordings can be made.
 7. I can ask for **one recording or all of my recordings to be deleted**, for any reason. Deleting removes the audio and the written words for good. A family member can delete one lesson; the family owner can delete all of them.
 8. The app keeps a short list of when this agreement was given or withdrawn and when recordings were deleted. It does not keep the recordings themselves after they are deleted.
+9. **Recordings of me that my family already has** (for example voice notes I sent) can be added too, but only after I say yes to that out loud. They are then treated exactly like new recordings: everything above applies to them.
 
 ---
 

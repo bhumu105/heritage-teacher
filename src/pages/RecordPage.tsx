@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Check, FileText, Loader2, Mic } from 'lucide-react'
+import { ArrowRight, FileText, FolderUp, Loader2, Mic } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -9,6 +9,7 @@ import { CallAudioConnect } from '@/components/CallAudioConnect'
 import { ConsentClipPrompt } from '@/components/ConsentClipPrompt'
 import { LessonCapture } from '@/components/LessonCapture'
 import { RecordingStatus, type StatusStep } from '@/components/RecordingStatus'
+import { Stepper } from '@/components/Stepper'
 import { useAuth } from '@/hooks/useAuth'
 import { useTeacher } from '@/hooks/useTeacher'
 import type { RecordingResult } from '@/hooks/useRecording'
@@ -17,14 +18,10 @@ import { grantRecordConsentFromPaperForm } from '@/lib/consents'
 import { languageLabel } from '@/lib/languages'
 import {
   attachConsentClip,
-  attachLessonAudio,
   createRecordingSession,
-  invokeTranscribe,
-  invokeTranslate,
+  processLessonAudio,
   uploadToRecordings,
 } from '@/lib/recording'
-import { buildStudy } from '@/lib/buildStudy'
-import { cn } from '@/lib/utils'
 import type { UUID } from '@/lib/types'
 
 type Phase =
@@ -42,41 +39,6 @@ function stepIndex(phase: Phase): number {
   if (phase === 'needs-consent-clip') return 0
   if (phase === 'ready-to-record') return 1
   return 2
-}
-
-function Stepper({ phase }: { phase: Phase }) {
-  const current = stepIndex(phase)
-  return (
-    <ol className="flex items-center gap-2" aria-label="Progress">
-      {STEPS.map((label, i) => {
-        const done = i < current || phase === 'done'
-        const active = i === current && phase !== 'done'
-        return (
-          <li key={label} className="flex flex-1 items-center gap-2">
-            <span
-              className={cn(
-                'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                done && 'bg-green-600 text-white',
-                active && 'bg-accent text-accent-foreground',
-                !done && !active && 'bg-muted text-muted-foreground'
-              )}
-            >
-              {done ? <Check className="h-4 w-4" /> : i + 1}
-            </span>
-            <span
-              className={cn(
-                'text-sm',
-                active ? 'font-medium' : 'text-muted-foreground'
-              )}
-            >
-              {label}
-            </span>
-            {i < STEPS.length - 1 && <span className="h-px flex-1 bg-border" />}
-          </li>
-        )
-      })}
-    </ol>
-  )
 }
 
 export function RecordPage() {
@@ -183,56 +145,36 @@ export function RecordPage() {
     setErrorMsg(null)
     setNoteMsg(null)
 
-    // 1. Upload audio.
-    const { path, error: upErr } = await uploadToRecordings(
-      familyId,
-      sessionId,
-      'audio',
-      result.extension,
-      result.blob
+    const out = await processLessonAudio(
+      {
+        familyId,
+        sessionId,
+        blob: result.blob,
+        extension: result.extension,
+        durationSeconds: result.durationSeconds,
+      },
+      (step, soFar) => {
+        setStatusStep(step)
+        if (soFar.lessonId) setLessonId(soFar.lessonId)
+        if (soFar.transcript != null) setTranscript(soFar.transcript)
+        if (soFar.translation != null) setTranslation(soFar.translation)
+      }
     )
-    if (upErr) {
-      setErrorMsg(`Upload failed: ${upErr}`)
+    if (out.error || !out.lessonId) {
+      setErrorMsg(out.error ?? 'The lesson could not be saved.')
       setPhase('error')
       setUploading(false)
       return
     }
-    const attachErr = await attachLessonAudio(sessionId, path, result.durationSeconds)
-    if (attachErr) {
-      setErrorMsg(`Could not attach audio to session: ${attachErr}`)
-      setPhase('error')
-      setUploading(false)
-      return
-    }
-
-    // 2. Transcribe (server-side Whisper).
-    setStatusStep('transcribing')
-    const { lessonId: newLessonId, transcript: tx, error: txErr } = await invokeTranscribe(sessionId)
-    if (txErr || !newLessonId) {
-      setErrorMsg(`Transcription failed: ${txErr ?? 'no lesson id returned'}`)
-      setPhase('error')
-      setUploading(false)
-      return
-    }
-    setLessonId(newLessonId)
-    setTranscript(tx ?? '')
-
-    // 3. Translate (server-side Claude) — fire and await; cheap enough we don't
-    //    background it.
-    setStatusStep('translating')
-    const { translation: tr, error: trErr } = await invokeTranslate(newLessonId)
-    if (trErr) {
+    setLessonId(out.lessonId)
+    setTranscript(out.transcript ?? '')
+    if (out.translationError) {
       // Transcript still counts as a successful capture; surface as soft error.
-      setErrorMsg(`Translation failed, but the transcript was saved: ${trErr}`)
+      setErrorMsg(`Translation failed, but the transcript was saved: ${out.translationError}`)
     } else {
-      setTranslation(tr ?? '')
+      setTranslation(out.translation ?? '')
     }
-
-    // 4. Study material for practice + flashcards. Optional: if it fails, the
-    //    lesson page offers a "Prepare practice" button instead.
-    setStatusStep('preparing')
-    const { error: studyErr } = await buildStudy(newLessonId)
-    if (studyErr) {
+    if (out.studySkipped) {
       setNoteMsg('Practice phrases can be made later from the lesson page.')
     }
     setStatusStep('done')
@@ -342,7 +284,9 @@ export function RecordPage() {
         </p>
       </header>
 
-      {phase !== 'error' && <Stepper phase={phase} />}
+      {phase !== 'error' && (
+        <Stepper steps={STEPS} current={stepIndex(phase)} allDone={phase === 'done'} />
+      )}
 
       {(phase === 'needs-consent-clip' || phase === 'ready-to-record') && (
         <CallAudioConnect
@@ -350,6 +294,19 @@ export function RecordPage() {
           callStream={callStream}
           onChange={setCallStream}
         />
+      )}
+
+      {phase === 'needs-consent-clip' && !callStream && (
+        <Link
+          to="/record/upload"
+          className="group flex min-h-12 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-2 text-sm font-medium transition-colors hover:border-accent/50"
+        >
+          <FolderUp className="h-4 w-4 shrink-0 text-accent" />
+          <span className="min-w-0 flex-1">
+            Already have a voice note or recording of {teacherName}? Add it
+          </span>
+          <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1" />
+        </Link>
       )}
 
       {phase === 'needs-consent-clip' && (

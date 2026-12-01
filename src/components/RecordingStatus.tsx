@@ -1,14 +1,9 @@
 import { Check, Loader2 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { PIPELINE_STEPS, type PipelineStep } from '@/lib/recording'
 import { cn } from '@/lib/utils'
 
-export type StatusStep =
-  | 'uploading'
-  | 'transcribing'
-  | 'translating'
-  | 'preparing'
-  | 'done'
-  | 'error'
+export type StatusStep = PipelineStep | 'done' | 'error'
 
 interface RecordingStatusProps {
   step: StatusStep
@@ -19,12 +14,7 @@ interface RecordingStatusProps {
   note?: string | null
 }
 
-const PIPELINE: { key: StatusStep; label: string }[] = [
-  { key: 'uploading', label: 'Saving the recording' },
-  { key: 'transcribing', label: 'Writing down what was said' },
-  { key: 'translating', label: 'Translating to English' },
-  { key: 'preparing', label: 'Making practice phrases' },
-]
+const PIPELINE: { key: StatusStep; label: string }[] = PIPELINE_STEPS
 
 /**
  * Live status card shown after the user commits a recording. Walks through
