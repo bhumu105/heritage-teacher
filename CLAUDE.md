@@ -19,6 +19,7 @@ vault; that is no longer used for this project.)
 - Don't change the RLS on `consent_records`. The consent history (`consent_events`) is written only by the database trigger and the `erase-recordings` function; never give clients write access to it.
 - Deleting means deleting: lesson, teacher and family deletion go through `erase-recordings`, which removes the audio from Storage. Never keep a "compliance copy" of a deleted recording. See `docs/CONSENT.md`.
 - Learner practice recordings stay in the browser. They are never uploaded.
+- Correcting a lesson must not throw away its practice material. Wording fixes go through `src/lib/studyEdit.ts`, which keeps phrase timings and each flashcard's identity (`key`), so nobody's review progress is lost. Only a full-text rewrite rebuilds the phrases, and the screen warns first.
 
 ## Design rules
 - One suggestion at a time: the Library leads with a single "next step" (`src/lib/guide.ts`), not a menu of equal options.

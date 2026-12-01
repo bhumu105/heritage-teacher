@@ -5,7 +5,7 @@
 // Everything here except load/save is pure, so it is easy to test.
 
 import { lessonTitle } from '@/lib/format'
-import { lessonStudy } from '@/lib/study'
+import { hashText, lessonStudy, phraseKey, wordKey } from '@/lib/study'
 import type { Lesson, UUID } from '@/lib/types'
 
 export type CardKind = 'phrase' | 'word'
@@ -64,16 +64,7 @@ export function emptyState(): ReviewState {
   return { version: 1, cards: {}, days: [] }
 }
 
-/** Small deterministic string hash (FNV-1a), base36. */
-export function hashText(text: string): string {
-  let h = 0x811c9dc5
-  const s = text.normalize('NFC').toLowerCase().trim()
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 0x01000193)
-  }
-  return (h >>> 0).toString(36)
-}
+export { hashText }
 
 export function buildCards(lessons: Lesson[]): ReviewCard[] {
   const cards: ReviewCard[] = []
@@ -84,7 +75,7 @@ export function buildCards(lessons: Lesson[]): ReviewCard[] {
     const seen = new Set<string>()
     study.phrases.forEach((p) => {
       if (!p.translation) return
-      const id = `${lesson.id}:p:${hashText(p.text)}`
+      const id = `${lesson.id}:p:${phraseKey(p)}`
       if (seen.has(id)) return
       seen.add(id)
       cards.push({
@@ -101,7 +92,7 @@ export function buildCards(lessons: Lesson[]): ReviewCard[] {
       })
     })
     study.words.forEach((w) => {
-      const id = `${lesson.id}:w:${hashText(w.term)}`
+      const id = `${lesson.id}:w:${wordKey(w)}`
       if (seen.has(id)) return
       seen.add(id)
       const phrase = study.phrases[w.phrase]

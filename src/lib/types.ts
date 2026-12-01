@@ -88,6 +88,12 @@ export interface StudyPhrase {
   end: number | null
   text: string
   translation: string
+  /**
+   * Identity of this phrase's flashcard. Only set once the family corrects the
+   * wording, so the card (and everyone's progress on it) survives the edit.
+   * When absent, the identity is derived from `text`.
+   */
+  key?: string
 }
 
 /** A key word or expression; `phrase` indexes into LessonStudy.phrases. */
@@ -95,6 +101,8 @@ export interface StudyWord {
   term: string
   meaning: string
   phrase: number
+  /** Same idea as StudyPhrase.key, derived from `term` when absent. */
+  key?: string
 }
 
 /** Study material built by the `study` Edge Function. */
@@ -103,6 +111,8 @@ export interface LessonStudy {
   phrases: StudyPhrase[]
   words: StudyWord[]
   built_at?: string
+  /** When a family member last corrected the AI's wording, if ever. */
+  edited_at?: string
 }
 
 export interface Lesson {

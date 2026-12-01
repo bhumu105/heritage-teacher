@@ -1,10 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { format } from 'date-fns'
-import { ArrowLeft, ChevronRight, GraduationCap, Loader2, Pencil, RefreshCw, Sparkles, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronRight,
+  GraduationCap,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react'
 import { AudioPlayer } from '@/components/AudioPlayer'
 import { DeleteConfirm } from '@/components/DeleteConfirm'
 import { PhraseList } from '@/components/PhraseList'
+import { StudyEditor } from '@/components/StudyEditor'
 import { useAuth } from '@/hooks/useAuth'
 import { useLessonAudio } from '@/hooks/useLessonAudio'
 import { useTeacher } from '@/hooks/useTeacher'
@@ -29,7 +40,15 @@ import {
 import { buildStudy } from '@/lib/buildStudy'
 import { eraseLesson } from '@/lib/consents'
 import { lessonStudy } from '@/lib/study'
+import {
+  applyDraft,
+  draftFromStudy,
+  draftProblem,
+  isDraftDirty,
+  type StudyDraft,
+} from '@/lib/studyEdit'
 import type { Lesson, RecordingSession } from '@/lib/types'
+import { cn } from '@/lib/utils'
 
 type Status = 'loading' | 'ready' | 'not-found' | 'error'
 
@@ -64,6 +83,12 @@ export function LessonDetailPage() {
     setLoaded((prev) => (prev ? { ...prev, lesson: next } : prev))
 
   const [editing, setEditing] = useState(false)
+  // 'phrases' corrects the lesson one phrase at a time and keeps its practice
+  // material; 'full' rewrites the whole text (the only way before a lesson
+  // has phrases, and the start-over route after).
+  const [editMode, setEditMode] = useState<'phrases' | 'full'>('full')
+  const [studyDraft, setStudyDraft] = useState<StudyDraft | null>(null)
+  const editorRef = useRef<HTMLDivElement>(null)
   const [titleDraft, setTitleDraft] = useState('')
   const [transcriptDraft, setTranscriptDraft] = useState('')
   const [translationDraft, setTranslationDraft] = useState('')
@@ -89,19 +114,38 @@ export function LessonDetailPage() {
     }
   }, [id])
 
-  const dirty =
+  const byPhrase = editMode === 'phrases' && study != null && studyDraft != null
+  const titleDirty = lesson != null && titleDraft.trim() !== (lesson.title ?? '')
+  const phrasesDirty = byPhrase && isDraftDirty(study, studyDraft)
+  const fullTextDirty =
     lesson != null &&
-    (titleDraft.trim() !== (lesson.title ?? '') ||
-      transcriptDraft !== lesson.transcript ||
-      translationDraft !== (lesson.translation ?? ''))
+    !byPhrase &&
+    (transcriptDraft !== lesson.transcript || translationDraft !== (lesson.translation ?? ''))
+  const dirty = titleDirty || phrasesDirty || fullTextDirty
 
-  function startEditing() {
+  /** `bringIntoView` when the button pressed sits below where the editor opens. */
+  function startEditing(bringIntoView = false) {
     if (!lesson) return
     setTitleDraft(lesson.title ?? '')
     setTranscriptDraft(lesson.transcript)
     setTranslationDraft(lesson.translation ?? '')
+    setStudyDraft(study ? draftFromStudy(study) : null)
+    setEditMode(study ? 'phrases' : 'full')
     setSaveMsg(null)
     setEditing(true)
+    if (bringIntoView) {
+      requestAnimationFrame(() => editorRef.current?.scrollIntoView({ block: 'start' }))
+    }
+  }
+
+  /** Switch between phrase-by-phrase and full text, starting that side clean. */
+  function switchMode(mode: 'phrases' | 'full') {
+    if (!lesson) return
+    setTranscriptDraft(lesson.transcript)
+    setTranslationDraft(lesson.translation ?? '')
+    setStudyDraft(study ? draftFromStudy(study) : null)
+    setEditMode(mode)
+    setSaveMsg(null)
   }
 
   async function saveEdits() {
@@ -110,18 +154,38 @@ export function LessonDetailPage() {
       setEditing(false)
       return
     }
+
+    let patch: Parameters<typeof updateLesson>[1] = { title: titleDraft.trim() || null }
+    if (byPhrase) {
+      const problem = draftProblem(study, studyDraft)
+      if (problem) {
+        setSaveMsg(problem)
+        return
+      }
+      if (phrasesDirty) {
+        const applied = applyDraft(study, studyDraft, new Date().toISOString())
+        patch = {
+          ...patch,
+          study: applied.study,
+          ...(applied.transcript !== undefined ? { transcript: applied.transcript } : {}),
+          ...(applied.translation !== undefined ? { translation: applied.translation } : {}),
+        }
+      }
+    } else {
+      const transcriptChanged = transcriptDraft !== lesson.transcript
+      patch = {
+        ...patch,
+        transcript: transcriptDraft,
+        translation: translationDraft || null,
+        // Phrases were built from the old wording; clear them so practice gets
+        // rebuilt from the rewritten transcript. (Only touch the column when it
+        // has data, so this also works before migration 0005 is applied.)
+        ...(transcriptChanged && lesson.study ? { study: null } : {}),
+      }
+    }
+
     setSaving(true)
     setSaveMsg(null)
-    const transcriptChanged = transcriptDraft !== lesson.transcript
-    const patch = {
-      title: titleDraft.trim() || null,
-      transcript: transcriptDraft,
-      translation: translationDraft || null,
-      // Phrases were built from the old wording; clear them so practice gets
-      // rebuilt from the corrected transcript. (Only touch the column when it
-      // has data, so this also works before migration 0005 is applied.)
-      ...(transcriptChanged && lesson.study ? { study: null } : {}),
-    }
     const err = await updateLesson(lesson.id, patch)
     if (err) {
       setSaveMsg(`Save failed: ${err}`)
@@ -209,7 +273,7 @@ export function LessonDetailPage() {
           </Link>
         </Button>
         {!editing && (
-          <Button variant="outline" onClick={startEditing}>
+          <Button variant="outline" onClick={() => startEditing()}>
             <Pencil /> Edit
           </Button>
         )}
@@ -244,31 +308,102 @@ export function LessonDetailPage() {
 
       {editing ? (
         <>
-          <section className="space-y-2">
-            <Label htmlFor="transcript">What they said</Label>
-            <Textarea
-              id="transcript"
-              value={transcriptDraft}
-              onChange={(e) => setTranscriptDraft(e.target.value)}
-              rows={Math.max(4, Math.min(14, transcriptDraft.split('\n').length + 2))}
-              className="text-base"
-            />
-          </section>
-          <section className="space-y-2">
-            <Label htmlFor="translation">In English</Label>
-            <Textarea
-              id="translation"
-              value={translationDraft}
-              onChange={(e) => setTranslationDraft(e.target.value)}
-              placeholder="Claude's translation will appear here."
-              rows={Math.max(4, Math.min(14, translationDraft.split('\n').length + 2))}
-              className="text-base"
-            />
-          </section>
+          {byPhrase ? (
+            <>
+              <div ref={editorRef} className="scroll-mt-24" />
+              <StudyEditor
+                study={study}
+                draft={studyDraft}
+                onChange={(next) => {
+                  setStudyDraft(next)
+                  setSaveMsg(null)
+                }}
+                audioUrl={audioUrl}
+                languageCode={lesson.language_code}
+                disabled={saving}
+              />
+              <div className="rounded-2xl border border-border p-4 text-sm text-muted-foreground">
+                <p>
+                  Is a whole sentence missing, or are the phrases split in the wrong places? Rewrite
+                  the full text and let the phrases be made again.
+                </p>
+                <Button
+                  variant="outline"
+                  className="mt-3"
+                  onClick={() => switchMode('full')}
+                  disabled={saving || phrasesDirty}
+                >
+                  Rewrite the full text
+                </Button>
+                {phrasesDirty && <p className="mt-2">Save or cancel your phrase changes first.</p>}
+              </div>
+            </>
+          ) : (
+            <>
+              {study && (
+                <div
+                  className="flex items-start gap-3 rounded-2xl border border-accent/40 bg-accent/10 p-4 text-sm"
+                  role="note"
+                >
+                  <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+                  <div className="min-w-0 space-y-2">
+                    <p>
+                      If you change “What they said” here, this lesson's phrases and flashcards are
+                      removed. You then prepare practice again, and review progress on this lesson
+                      starts over.
+                    </p>
+                    <Button
+                      variant="outline"
+                      onClick={() => switchMode('phrases')}
+                      disabled={saving || fullTextDirty}
+                      className="bg-background"
+                    >
+                      Back to phrase by phrase
+                    </Button>
+                    {fullTextDirty && <p>Save or cancel your changes first.</p>}
+                  </div>
+                </div>
+              )}
+              <section className="space-y-2">
+                <Label htmlFor="transcript">What they said</Label>
+                <Textarea
+                  id="transcript"
+                  value={transcriptDraft}
+                  onChange={(e) => setTranscriptDraft(e.target.value)}
+                  rows={Math.max(4, Math.min(14, transcriptDraft.split('\n').length + 2))}
+                  className="text-base"
+                />
+              </section>
+              <section className="space-y-2">
+                <Label htmlFor="translation">In English</Label>
+                <Textarea
+                  id="translation"
+                  value={translationDraft}
+                  onChange={(e) => setTranslationDraft(e.target.value)}
+                  placeholder="Claude's translation will appear here."
+                  rows={Math.max(4, Math.min(14, translationDraft.split('\n').length + 2))}
+                  className="text-base"
+                />
+                {study && (
+                  <p className="text-sm text-muted-foreground">
+                    This is the full translation only. To change the English shown on a phrase or a
+                    flashcard, use phrase by phrase.
+                  </p>
+                )}
+              </section>
+            </>
+          )}
 
           <div className="sticky bottom-24 z-10 flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-3 shadow-lg sm:bottom-4">
-            <p className="pl-2 text-sm text-muted-foreground">
-              {saveMsg ?? (dirty ? 'Unsaved changes' : 'No changes yet')}
+            <p
+              className={cn(
+                'flex min-w-0 items-start gap-2 pl-2 text-sm',
+                saveMsg ? 'font-medium text-foreground' : 'text-muted-foreground'
+              )}
+              role="status"
+            >
+              {saveMsg && <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden />}
+              <span>{saveMsg ?? (dirty ? 'Unsaved changes' : 'No changes yet')}</span>
             </p>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={() => setEditing(false)} disabled={saving}>
@@ -299,6 +434,17 @@ export function LessonDetailPage() {
           </Link>
 
           <PhraseList study={study} audioUrl={audioUrl} />
+
+          <div className="flex flex-col gap-2 rounded-2xl bg-muted/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              {study.edited_at
+                ? `Written by AI and last corrected by your family on ${format(new Date(study.edited_at), 'd MMM yyyy')}.`
+                : 'The words and the English were written by AI, so they can contain mistakes.'}
+            </p>
+            <Button variant="outline" onClick={() => startEditing(true)} className="shrink-0 bg-background">
+              <Pencil /> Fix a mistake
+            </Button>
+          </div>
 
           <details className="group rounded-2xl border border-border p-4">
             <summary className="cursor-pointer select-none text-sm font-medium text-muted-foreground">

@@ -62,6 +62,18 @@ describe('hashText', () => {
 })
 
 describe('buildCards', () => {
+  it('uses a stored key instead of the wording, so a corrected card stays the same card', () => {
+    const [before] = buildCards([lesson('a', STUDY)])
+    const corrected = {
+      ...STUDY,
+      phrases: [{ ...STUDY.phrases[0], text: 'Dobro jutro, dušo!', key: hashText('Dobro jutro!') }],
+      words: [],
+    }
+    const [after] = buildCards([lesson('a', corrected)])
+    expect(after.id).toBe(before.id)
+    expect(after.front).toBe('Dobro jutro, dušo!')
+  })
+
   it('makes phrase and word cards, skipping untranslated phrases and unprepared lessons', () => {
     const cards = buildCards([lesson('a', STUDY), lesson('b', null)])
     expect(cards.map((c) => [c.kind, c.front])).toEqual([

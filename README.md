@@ -9,6 +9,7 @@ Sibling project to [Bridge](../Bridge%20%3A%20Linkup/). Family-only, no voice cl
 - **Record**: consent clip, then the lesson (mic, or a WhatsApp call on desktop Chrome/Edge).
 - **Library**: every lesson as a card with transcript, translation and an optional story note.
 - **Phrase by phrase**: each lesson is split into short phrases with English meanings and key words. Tap a phrase to hear just that part of the recording.
+- **Fix the AI's mistakes**: speech-to-text and translation get things wrong, especially in smaller languages. On a lesson, "Fix a mistake" lets any family member replay each phrase and correct the words, the English or the key words, or remove a phrase the AI made up. Timings and flashcard progress are kept.
 - **Practise a lesson**: one phrase at a time. Hear it (slow / 0.8× / normal, repeat), hide the words to train your ear, record yourself and compare with the teacher. Practice recordings never leave the device.
 - **Flashcards**: phrases and key words become spaced-repetition cards (Again / Got it / Easy), with a daily streak. Progress is saved on the device straight away and synced to the learner's account, so it follows them between phone and laptop (reviews on two devices are merged, never lost).
 - **Family**: invite links, members, and the teacher's consent: withdraw it, permanently delete one lesson or all recordings, and a read-only history of every change. See [docs/CONSENT.md](docs/CONSENT.md).
